@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Read-only evidence gates for proposed Solana agent actions.">
+  <title>Mint Sentinel — Read-only Solana Policy Gate</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" type="module"></script>
+</head>
+<body>
+  <header class="shell masthead"><strong><span aria-hidden="true" class="mark">▣</span> Mint Sentinel</strong><span id="environment" class="caps">Loading environment</span></header>
+  <main class="shell">
+    <section class="intro" aria-labelledby="title">
+      <p class="caps overline"><span aria-hidden="true">01 /</span> AGENT PREFLIGHT</p>
+      <h1 id="title">Check the mint.<br>Then make the call.</h1>
+      <p>Ask your agent to show the evidence before it spends. Review authority, liquidity, concentrated holders and the price gap on Solana.</p>
+    </section>
+    <div class="workspace">
+      <section class="panel request" aria-labelledby="request-heading">
+        <p class="caps">01 / Request</p>
+        <h2 id="request-heading">Policy check</h2>
+        <div id="fixtures" class="fixtures" hidden>
+          <p class="muted">Load a synthetic example:</p>
+          <div class="row"><button class="secondary" id="risky" type="button">Risky mint</button><button class="secondary" id="liquid" type="button">Liquid mint</button><button class="secondary" id="quote-example" type="button">Swap quote</button></div>
+        </div>
+        <form id="gate">
+          <div class="field">
+            <label for="tool">Check type</label>
+            <select id="tool" name="tool"><option value="check_token">Token check</option><option value="gate_swap">Quote check</option></select>
+          </div>
+          <div class="field">
+            <label for="mint">Solana mint address</label>
+            <input id="mint" name="mint" required maxlength="44" autocomplete="off" spellcheck="false">
+          </div>
+          <div id="swap" hidden>
+            <div class="field"><label for="mintOut">Output mint</label><input id="mintOut" name="mintOut" maxlength="44" autocomplete="off" spellcheck="false"></div>
+            <div class="field"><label for="amount">Input amount (raw units)</label><input id="amount" name="amount" inputmode="numeric" maxlength="20" autocomplete="off"></div>
+            <div class="field"><label for="outAmount">Quoted output (raw units)</label><input id="outAmount" name="outAmount" inputmode="numeric" maxlength="20" autocomplete="off"></div>
+            <p class="muted">Use base units as integers. For a token with 6 decimals, 1 token is 1000000 units.</p>
+          </div>
+          <div class="field">
+            <label for="policy">Policy</label>
+            <select id="policy" name="policy"><option value="strict">Strict · block risk signals</option><option value="normal">Normal · flag risk signals</option></select>
+          </div>
+          <button type="submit" class="primary" id="submit">Run check</button>
+        </form>
+      </section>
+      <section class="panel outcome" aria-labelledby="outcome-heading">
+        <p class="caps">02 / Evidence</p>
+        <h2 id="outcome-heading">Decision receipt</h2>
+        <p id="status" role="status" class="state">Run a check to see a decision and its sources.</p>
+        <div id="receipt" hidden>
+          <p id="notice" class="muted"></p>
+          <ul id="reasons" class="reasons"></ul>
+          <p id="quote" class="quote" hidden></p>
+          <div id="evidence"></div>
+          <div class="row downloads"><a id="json" class="secondary" download="mint-sentinel-receipt.json">Download JSON</a><a id="md" class="secondary" download="mint-sentinel-receipt.md">Download Markdown</a></div>
+        </div>
+      </section>
+    </div>
+    <footer class="foot"><span>Live mode data by CoinGecko API. Fixture mode uses synthetic values.</span><span>No transaction is created, signed or submitted.</span></footer>
+  </main>
+</body>
+</html>

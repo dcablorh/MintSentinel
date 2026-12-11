@@ -1,0 +1,14 @@
+{
+  "name": "mint-sentinel-firewall",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node src/http.mjs",
+    "mcp": "node src/mcp.mjs",
+    "test": "node --test",
+    "demo": "node scripts-demo.mjs",
+    "smoke:solana": "node scripts-solana-read.mjs"
+  }
+}
