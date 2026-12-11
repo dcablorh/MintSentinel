@@ -248,6 +248,11 @@ test('HTTP console configuration, real API, saved receipt, invalid input, no exe
   const req = (path, data) => fetch(u + path, { method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify(data) });
   assert.match(await (await fetch(u)).text(), /Mint Sentinel/);
   assert.equal((await (await fetch(u + '/v1/config')).json()).mode,'fixture');
+  assert.match(await (await fetch(u + '/app.js')).text(), /from '.\/adapter\.js'/);
+  assert.match(await (await fetch(u + '/adapter.js')).text(), /export async function check/);
+  const unavailable = await (await req('/v1/gate_swap', {...baseQuote, mintOut:FIXTURE.unavailable,policy:'normal'})).json();
+  assert.equal(unavailable.decision,'block');
+  assert.equal(unavailable.quoteAssessment,null);
   const response = await req('/v1/check_token',{mint:risky});
   assert.equal(response.status,200);
   const result = await response.json();

@@ -5,13 +5,15 @@ const ROOT = 'https://pro-api.coingecko.com/api/v3';
 export const FIXTURE = Object.freeze({
   liquid: '11111111111111111111111111111112',
   risky: '11111111111111111111111111111113',
-  reference: '11111111111111111111111111111114'
+  reference: '11111111111111111111111111111114',
+  unavailable: '11111111111111111111111111111116'
 });
 const fixedAt = '2026-12-10T00:00:00.000Z';
 const rows = {
   [FIXTURE.liquid]: ['Liquid example', false, false, 785000, 19, 830, 10, 6],
   [FIXTURE.risky]: ['Risky example', true, true, 18400, 81, 8, 0.25, 6],
-  [FIXTURE.reference]: ['Reference example', false, false, 2200000, 18, 1800, 1, 6]
+  [FIXTURE.reference]: ['Reference example', false, false, 2200000, 18, 1800, 1, 6],
+  [FIXTURE.unavailable]: ['Incomplete evidence example', false, null, 785000, 19, 830, null, 6]
 };
 const missing = (mint, origin, error) => ({ mint, origin, error, metrics: {} });
 export async function fixture(mint) {

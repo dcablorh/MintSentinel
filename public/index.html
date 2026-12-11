@@ -3,63 +3,106 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Read-only evidence gates for proposed Solana agent actions.">
-  <title>Mint Sentinel — Read-only Solana Policy Gate</title>
-  <link rel="stylesheet" href="/styles.css">
-  <script src="/app.js" type="module"></script>
+  <meta name="description" content="A read-only evidence gate for proposed Solana agent actions.">
+  <title>Mint Sentinel | Solana Policy Workbench</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./app.js" type="module"></script>
 </head>
 <body>
-  <header class="shell masthead"><strong><span aria-hidden="true" class="mark">▣</span> Mint Sentinel</strong><span id="environment" class="caps">Loading environment</span></header>
-  <main class="shell">
-    <section class="intro" aria-labelledby="title">
-      <p class="caps overline"><span aria-hidden="true">01 /</span> AGENT PREFLIGHT</p>
-      <h1 id="title">Check the mint.<br>Then make the call.</h1>
-      <p>Ask your agent to show the evidence before it spends. Review authority, liquidity, concentrated holders and the price gap on Solana.</p>
+  <a class="skip" href="#workbench">Skip to policy workbench</a>
+  <header class="masthead"><div class="shell mast-layout">
+    <a class="brand" href="#top" aria-label="Mint Sentinel home"><span class="mark" aria-hidden="true">◈</span> Mint Sentinel</a>
+    <nav aria-label="On this page"><a href="#workbench">Workbench</a><a href="#method">Method</a></nav>
+    <span class="caps mode" id="environment"><span class="mode-dot" aria-hidden="true"></span><span id="environment-text">Checking mode</span></span>
+  </div></header>
+  <main class="shell" id="top">
+    <section class="hero" aria-labelledby="title">
+      <div class="hero-copy">
+        <p class="caps tag"><span aria-hidden="true">◈</span> Agent preflight / Solana</p>
+        <h1 id="title">Evidence<br>before execution<span>.</span></h1>
+        <p>Screen a mint or proposed swap. Get a policy decision with the facts behind it. No signing, submission, or funds movement.</p>
+        <a class="hero-action" href="#workbench">Open the workbench <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m4 4 8 8m0-6v6H6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+      </div>
+      <figure class="gate-art" aria-label="Three checks: authorities, market evidence, and price gap flow into a policy decision.">
+        <svg aria-hidden="true" viewBox="0 0 440 246" fill="none">
+          <defs><pattern id="dots" x="0" y="0" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#D8D7FC" fill-opacity=".3"/></pattern></defs>
+          <rect x="0" y="0" width="440" height="246" rx="2" fill="url(#dots)"/>
+          <path d="M12 21V12H21M419 12h9v9M428 225v9h-9M21 234h-9v-9" stroke="#B3B3FD"/>
+          <path d="M46 56h86l70 65h182M46 122h338M46 188h86l70-65h182" stroke="#9797FA" stroke-width="1.25"/>
+          <path d="M150 123l52-52 52 52-52 52-52-52Z" fill="#26238A" stroke="#AEAFFF" stroke-width="1.25"/>
+          <path d="M171 123l31-31 31 31-31 31-31-31Z" fill="#B9B9FF"/>
+          <path d="M192 123l7 7 14-14" stroke="#2A227E" stroke-width="2.5"/>
+          <circle cx="46" cy="56" r="6" fill="#D3D3FE"/><circle cx="46" cy="122" r="6" fill="#D3D3FE"/><circle cx="46" cy="188" r="6" fill="#D3D3FE"/>
+          <circle cx="384" cy="122" r="7" fill="#B7F5CF"/>
+          <path d="M384 96v-8m0 68v-8m26-26h8m-68 0h8" stroke="#B7F5CF"/>
+        </svg>
+        <figcaption class="caps"><span>01 / Evidence in</span><span>02 / Policy out</span></figcaption>
+      </figure>
     </section>
-    <div class="workspace">
-      <section class="panel request" aria-labelledby="request-heading">
-        <p class="caps">01 / Request</p>
-        <h2 id="request-heading">Policy check</h2>
-        <div id="fixtures" class="fixtures" hidden>
-          <p class="muted">Load a synthetic example:</p>
-          <div class="row"><button class="secondary" id="risky" type="button">Risky mint</button><button class="secondary" id="liquid" type="button">Liquid mint</button><button class="secondary" id="quote-example" type="button">Swap quote</button></div>
-        </div>
-        <form id="gate">
-          <div class="field">
-            <label for="tool">Check type</label>
-            <select id="tool" name="tool"><option value="check_token">Token check</option><option value="gate_swap">Quote check</option></select>
+    <section class="workbench" id="workbench" tabindex="-1" aria-labelledby="workbench-title">
+      <header class="section-head">
+        <div><p class="caps muted">01 / Workbench</p><h2 id="workbench-title">Run a policy check</h2></div>
+        <span class="caps passive"><span aria-hidden="true">●</span> Read-only advisory</span>
+      </header>
+      <div class="workspace">
+        <section class="panel request" aria-labelledby="request-heading">
+          <header class="panel-head"><span class="index caps">01</span><div><h3 id="request-heading">Proposed action</h3><p>Select a check and set the evidence policy.</p></div></header>
+          <div id="fixtures" class="fixtures" hidden>
+            <p class="caps">Load a synthetic example</p>
+            <div class="row" id="fixture-options">
+              <button class="chip" id="risky" type="button">Risky mint</button>
+              <button class="chip" id="liquid" type="button">Liquid mint</button>
+              <button class="chip" id="quote-example" type="button">Swap quote</button>
+              <button class="chip" id="unavailable" type="button" hidden>Missing evidence</button>
+            </div>
           </div>
-          <div class="field">
-            <label for="mint">Solana mint address</label>
-            <input id="mint" name="mint" required maxlength="44" autocomplete="off" spellcheck="false">
+          <form id="gate">
+            <div class="field"><label for="tool">What are you checking?</label><select id="tool" name="tool"><option value="check_token">One token</option><option value="gate_swap">A proposed swap quote</option></select></div>
+            <div class="field"><label for="mint">Solana mint address</label><input id="mint" name="mint" placeholder="Paste a Solana mint address" required maxlength="44" autocomplete="off" spellcheck="false"></div>
+            <div id="swap" hidden>
+              <div class="field"><label for="mintOut">Output mint address</label><input id="mintOut" name="mintOut" placeholder="Paste the output mint" maxlength="44" autocomplete="off" spellcheck="false"></div>
+              <div class="form-pair">
+                <div class="field"><label for="amount">Input amount</label><input id="amount" name="amount" aria-describedby="amount-help" inputmode="numeric" maxlength="20" autocomplete="off"></div>
+                <div class="field"><label for="outAmount">Quoted output</label><input id="outAmount" name="outAmount" aria-describedby="amount-help" inputmode="numeric" maxlength="20" autocomplete="off"></div>
+              </div>
+              <p class="muted hint" id="amount-help">Use raw units: 1 token with 6 decimals is 1000000.</p>
+            </div>
+            <div class="field"><label for="policy">Policy preset</label><select id="policy" name="policy" aria-describedby="policy-help"><option value="strict">Strict · block risk signals</option><option value="normal">Normal · flag risk signals</option></select><p class="muted hint" id="policy-help">Both presets block if required evidence is missing.</p></div>
+            <div class="form-actions"><button type="submit" class="primary" id="submit"><span id="submit-text">Run check</span><span aria-hidden="true">→</span></button><button type="reset" class="secondary" id="reset">Reset</button></div>
+            <a href="#outcome-heading" class="jump" id="jump-result" hidden>View check result</a>
+          </form>
+        </section>
+        <section class="panel outcome" aria-labelledby="outcome-heading">
+          <header class="panel-head"><span class="index caps">02</span><div><h3 id="outcome-heading" tabindex="-1">Decision receipt</h3><p>Review the decision and its evidence.</p></div></header>
+          <div class="state-card" id="state-card" data-state="idle">
+            <span id="state-icon" class="state-icon" aria-hidden="true">◇</span>
+            <div><p class="caps state-label" id="state-label">Awaiting input</p><p id="status" role="status">No check run yet. Load an example or enter a mint to start.</p></div>
+            <div class="activity" id="activity" hidden aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+            <button class="secondary retry" id="retry" type="button" hidden>Retry check</button>
           </div>
-          <div id="swap" hidden>
-            <div class="field"><label for="mintOut">Output mint</label><input id="mintOut" name="mintOut" maxlength="44" autocomplete="off" spellcheck="false"></div>
-            <div class="field"><label for="amount">Input amount (raw units)</label><input id="amount" name="amount" inputmode="numeric" maxlength="20" autocomplete="off"></div>
-            <div class="field"><label for="outAmount">Quoted output (raw units)</label><input id="outAmount" name="outAmount" inputmode="numeric" maxlength="20" autocomplete="off"></div>
-            <p class="muted">Use base units as integers. For a token with 6 decimals, 1 token is 1000000 units.</p>
+          <div id="receipt" hidden>
+            <p class="muted notice" id="notice"></p>
+            <section class="reason-block" id="reason-block" aria-labelledby="reason-title" hidden><h4 id="reason-title">What affected this result</h4><ul id="reasons" class="reasons"></ul></section>
+            <p id="quote" class="quote" hidden></p>
+            <div id="evidence"></div>
+            <div class="downloads">
+              <p class="caps">Export receipt</p>
+              <div class="row"><button id="copy" class="secondary" type="button">Copy JSON</button><button id="json" class="secondary" type="button">Download JSON</button><button id="md" class="secondary" type="button">Download Markdown</button></div>
+              <p id="export-status" role="status" class="export-status"></p>
+            </div>
           </div>
-          <div class="field">
-            <label for="policy">Policy</label>
-            <select id="policy" name="policy"><option value="strict">Strict · block risk signals</option><option value="normal">Normal · flag risk signals</option></select>
-          </div>
-          <button type="submit" class="primary" id="submit">Run check</button>
-        </form>
-      </section>
-      <section class="panel outcome" aria-labelledby="outcome-heading">
-        <p class="caps">02 / Evidence</p>
-        <h2 id="outcome-heading">Decision receipt</h2>
-        <p id="status" role="status" class="state">Run a check to see a decision and its sources.</p>
-        <div id="receipt" hidden>
-          <p id="notice" class="muted"></p>
-          <ul id="reasons" class="reasons"></ul>
-          <p id="quote" class="quote" hidden></p>
-          <div id="evidence"></div>
-          <div class="row downloads"><a id="json" class="secondary" download="mint-sentinel-receipt.json">Download JSON</a><a id="md" class="secondary" download="mint-sentinel-receipt.md">Download Markdown</a></div>
-        </div>
-      </section>
-    </div>
-    <footer class="foot"><span>Live mode data by CoinGecko API. Fixture mode uses synthetic values.</span><span>No transaction is created, signed or submitted.</span></footer>
+        </section>
+      </div>
+    </section>
+    <section id="method" class="method" aria-labelledby="method-title">
+      <header class="section-head"><div><p class="caps muted">02 / Method</p><h2 id="method-title">How the gate decides</h2></div></header>
+      <div class="method-grid">
+        <article><p class="caps method-id">01 / Source</p><h3>Check the evidence</h3><p>Review mint and freeze authority, observed liquidity, holder concentration, and the reference price.</p></article>
+        <article><p class="caps method-id">02 / Apply</p><h3>Use your policy</h3><p>Strict blocks risk signals that normal flags. Missing or conflicting required evidence stops either check.</p></article>
+        <article><p class="caps method-id">03 / Record</p><h3>Keep the receipt</h3><p>Export the decision and its sources. An allow result is not permission to execute a transaction.</p></article>
+      </div>
+    </section>
+    <footer class="foot"><span>Mint Sentinel · read-only</span><span id="foot-mode">Market data by CoinGecko API when live. Mint fields cross-checked by Solana RPC.</span><span id="source-revision" hidden></span></footer>
   </main>
 </body>
 </html>

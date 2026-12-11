@@ -12,7 +12,9 @@ npm run demo     # exercises the actual stdio MCP process: block, then allow
 npm start        # local console at http://127.0.0.1:4202
 ```
 
-In the console choose **Risky mint** or **Swap quote**, then **Run check**. Open any figure's source details and download the same receipt as Markdown or JSON. The three fixture mints are artificial placeholder addresses, not real token research. The console asks for the token's smallest units, not decimal display amounts.
+In the workbench choose **Risky mint**, **Swap quote**, or **Missing evidence**, then **Run check**. Open any figure's source, copy the JSON, or download the same receipt as Markdown or JSON. Fixture mints are artificial placeholder addresses, not real token research. The console asks for the token's smallest units, not decimal display amounts. The busy indicator appears only while a real request is pending; reduced motion keeps the indicator static and removes receipt animation.
+
+Build a matching private fixture-only browser preview with `node scripts/build-private-preview.mjs /path/to/mint-sentinel`. Serve that folder with static HTTP at `/mint-sentinel/index.html`. The preview makes no service calls and pins its policy source revision; it does not verify live market data.
 
 See [demo outline](docs/demo.md) for a walk-through and exact requests.
 
