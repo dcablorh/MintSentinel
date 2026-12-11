@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { InputError } from './model.mjs';
-import { FIXTURE } from './research.mjs';
+import { FIXTURE, LIVE_ALLOWLIST, DEFAULT_COINGECKO_BASE_URL } from './research.mjs';
 import { fromEnv } from './service.mjs';
 
 const files = new Map([
@@ -48,7 +48,15 @@ export function createHttp(service = fromEnv()) {
           return send(200, await readFile(new URL('../public/' + name, import.meta.url)), type);
         }
         if (url.pathname === '/v1/config') {
-          return send(200, { mode: service.mode, fixture: service.mode === 'fixture' ? FIXTURE : null });
+          return send(200, {
+            mode: service.mode,
+            fixture: service.mode === 'fixture' ? FIXTURE : null,
+            liveAllowlist: service.mode === 'live' ? LIVE_ALLOWLIST : null,
+            coingeckoBaseUrl: service.mode === 'live'
+              ? (process.env.COINGECKO_BASE_URL || DEFAULT_COINGECKO_BASE_URL).replace(/\/$/, '')
+              : null,
+            hasCoinGeckoKey: service.mode === 'live' ? Boolean(process.env.COINGECKO_API_KEY) : false
+          });
         }
         const matches = /^\/v1\/receipts\/([a-f0-9-]{36})$/.exec(url.pathname);
         if (matches) {

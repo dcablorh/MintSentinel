@@ -30,7 +30,17 @@ Both gate tools are also available as JSON POST requests at `/v1/check_token` an
 
 ## CoinGecko and Solana
 
-The optional live adapter accepts the Pro Analyst key only on the server. To try it, use `.env.example` as a template for a private ignored `.env`, set `GATE_MODE=live`, supply the secret securely, then start with `node --env-file=.env src/http.mjs` or `node --env-file=.env src/mcp.mjs`. Live mode is fail-closed, never silently substitutes fixture data, and uses a fixed CoinGecko Pro host. Failed lookups, denied endpoints, invalid fields, and stale holder snapshots never become an allow. The integrated gate is covered by mocked upstream responses; a real Analyst account and live CoinGecko decision still need verification.
+The optional live adapter accepts the Pro Analyst key only on the server. To try it, use `.env.example` as a template for a private ignored `.env`, set `GATE_MODE=live`, supply `COINGECKO_API_KEY` securely (never in the client), optionally set `COINGECKO_BASE_URL` to the allowlisted Pro root, then start with `node --env-file=.env src/http.mjs` or `node --env-file=.env src/mcp.mjs`. Live mode is fail-closed, never silently substitutes fixture data, and uses a fixed CoinGecko host allowlist. Failed lookups, denied endpoints, invalid fields, and stale holder snapshots never become an allow.
+
+Without `COINGECKO_API_KEY`, live checks **block** with a clear credentials message. Market-based **allow** / **warn** need an Analyst/Pro key. Reproduce evidence with:
+
+```sh
+npm run smoke:live                 # no key → fail-closed block only
+# after binding COINGECKO_API_KEY:
+GATE_MODE=live node --env-file=.env scripts/smoke-live.mjs
+```
+
+`GET /v1/config` in live mode returns the verified mint allowlist (BONK / WSOL / USDC / USDT) and whether a key is configured — never the key value. Mocked upstream responses cover the adapter in CI; credentialed live allow/warn/block still need a bound key.
 
 - [Token Info](https://docs.coingecko.com/reference/token-info-contract-address): Solana mint/freeze authority indicators, name and token decimals.
 - [Top Token Holders](https://docs.coingecko.com/reference/top-token-holders-token-address): largest holders' shares of supply and snapshot time; raw ten-wallet concentration, not entity attribution or the top tenth of all wallets.

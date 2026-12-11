@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createService } from '../src/service.mjs';
-import { createLiveResearch, FIXTURE } from '../src/research.mjs';
+import { createLiveResearch, FIXTURE, LIVE_ALLOWLIST, resolveCoinGeckoBaseUrl, DEFAULT_COINGECKO_BASE_URL } from '../src/research.mjs';
 import { createHttp } from '../src/http.mjs';
 import { isMint } from '../src/model.mjs';
 import { createMintReader, SOLANA_MAINNET_RPC } from '../src/solana-rpc.mjs';
@@ -319,4 +319,42 @@ test('Live MCP without a configured key blocks without using synthetic data', ()
   assert.equal(receipt.executionAuthorized,false);
   assert.deepEqual(receipt.snapshots[0].metrics,{});
   assert.match(receipt.reasons[0].message,/credentials are not configured/);
+});
+test('CoinGecko base URL is allowlisted; live allowlist mints decode as Solana keys', () => {
+  assert.equal(resolveCoinGeckoBaseUrl(), DEFAULT_COINGECKO_BASE_URL);
+  assert.equal(resolveCoinGeckoBaseUrl('https://api.coingecko.com/api/v3/'), 'https://api.coingecko.com/api/v3');
+  assert.throws(() => resolveCoinGeckoBaseUrl('https://evil.example/api/v3'), /allowlisted/);
+  assert.ok(LIVE_ALLOWLIST.length >= 3);
+  for (const row of LIVE_ALLOWLIST) assert.equal(isMint(row.mint), true);
+});
+test('Rejected CoinGecko credentials fail closed without fixture fallback', async () => {
+  const rpcAware = async (url, opts) => {
+    if (url === SOLANA_MAINNET_RPC) {
+      return Response.json(finalizedReply(JSON.parse(opts.body).id));
+    }
+    return new Response('', { status: 401 });
+  };
+  const research = createLiveResearch({ key: 'bad-key', fetcher: rpcAware, now: () => at });
+  const blocked = await createService({ mode: 'live', research, now: () => at })
+    .call('check_token', { mint: liquid, policy: 'normal' });
+  assert.equal(blocked.decision, 'block');
+  assert.match(blocked.reasons[0].message, /rejected the API credentials/);
+  assert.deepEqual(blocked.snapshots[0].metrics, {});
+});
+test('smoke:live without a key exits 0 and records fail-closed block coverage only', () => {
+  const p = spawnSync(process.execPath, ['scripts/smoke-live.mjs'], {
+    cwd: new URL('../', import.meta.url), encoding: 'utf8', timeout: 15_000,
+    env: {
+      ...process.env,
+      COINGECKO_API_KEY: '',
+      GATE_MODE: 'live',
+      SMOKE_LIVE_OUT: new URL('../artifacts/live-smoke-test', import.meta.url).pathname
+    }
+  });
+  assert.equal(p.status, 0, p.stderr + p.stdout);
+  const summary = JSON.parse(p.stdout);
+  assert.equal(summary.hasCoinGeckoKey, false);
+  assert.equal(summary.verdictCoverage.block, 'no-key-fail-closed');
+  assert.equal(summary.verdictCoverage.allow, null);
+  assert.equal(summary.verdictCoverage.warn, null);
 });
