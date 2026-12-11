@@ -102,6 +102,7 @@ details p { font:400 .74rem/1.4 ui-monospace,monospace; overflow-wrap:anywhere }
 .downloads .caps { padding-bottom:6px }
 .export-status { font-size:.83rem; color:#342d96; margin:5px 0 0 }
 .export-status:empty { display:none }
+.attribution { margin:14px 0 0; font:650 .78rem/1.4 ui-monospace,SFMono-Regular,monospace; letter-spacing:.04em; color:#342d96 }
 .method { padding-block:48px 26px }
 .method-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px }
 .method article { border:1px solid var(--line); background:var(--surface); border-radius:12px; padding:14px }
