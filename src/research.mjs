@@ -130,10 +130,12 @@ export function createLiveResearch({
   async function load(mint) {
     const at = now();
     const token = '/onchain/networks/solana/tokens/' + mint;
-    const [info, holders, pools, price, mintProof] = await Promise.all([
+    // Pro token_price often omits last_trade_timestamp; /trades supplies a real block_timestamp for freshness.
+    const [info, holders, pools, price, trades, mintProof] = await Promise.all([
       fetchPart(token + '/info'), fetchPart(token + '/top_holders?holders=10'),
       fetchPart(token + '/pools'),
       fetchPart('/onchain/simple/networks/solana/token_price/' + mint + '?include_last_trade_timestamp=true'),
+      fetchPart(token + '/trades'),
       readMint(mint)
     ]);
     const marketParts = [info, holders, pools, price];
@@ -175,7 +177,18 @@ export function createLiveResearch({
       }
     }
     const p = asNumber(price.data?.attributes?.token_prices?.[mint], Number.MIN_VALUE, 1e18);
-    const priceStamp = tradeStamp(price.data?.attributes?.last_trade_timestamp?.[mint]);
+    const priceStampFromSimple = tradeStamp(price.data?.attributes?.last_trade_timestamp?.[mint]);
+    let tradeStampIso = null;
+    if (Array.isArray(trades.data)) {
+      for (const trade of trades.data) {
+        const ts = stamp(trade?.attributes?.block_timestamp);
+        if (ts) { tradeStampIso = ts; break; }
+      }
+    }
+    const priceStamp = priceStampFromSimple ?? tradeStampIso;
+    const priceCitation = priceStampFromSimple || !tradeStampIso
+      ? { ...price.citation, dataAsOf: priceStampFromSimple }
+      : { ...trades.citation, dataAsOf: tradeStampIso };
     const d = asNumber(infoAttrs?.decimals, 0, 18);
     const paired = (name, coinGeckoValue) => {
       const solanaValue = mintProof.values?.[name] ?? null;
@@ -194,7 +207,7 @@ export function createLiveResearch({
       decimals: paired('decimals', Number.isInteger(d) ? d : null),
       top10Pct: metric(concentration, { ...holders.citation, dataAsOf: holderStamp }),
       liquidityUsd: metric(reserve, pools.citation), poolHours: metric(age, pools.citation),
-      priceUsd: metric(p, { ...price.citation, dataAsOf: priceStamp })
+      priceUsd: metric(p, priceCitation)
     };
     return {
       origin: 'live', mint, name: typeof infoAttrs?.name === 'string' ? infoAttrs.name.slice(0, 100) : mint,

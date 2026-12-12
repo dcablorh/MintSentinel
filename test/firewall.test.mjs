@@ -79,7 +79,8 @@ const tenHolderRows = Array.from('23456789AB', (suffix, i) => ({
   rank: i + 1, address: '1'.repeat(31) + suffix, percentage: i === 0 ? '11' : '1'
 }));
 function marketMock({ holderTime = new Date(at).toISOString(), priceTime = String(at / 1000),
-                      holderRows = tenHolderRows, omit = null, rpcOptions, infoOptions } = {}) {
+                      holderRows = tenHolderRows, omit = null, rpcOptions, infoOptions,
+                      priceAttributes, tradeTime } = {}) {
   const calls = [];
   const fetcher = async (url, opts) => {
     calls.push({ url, opts });
@@ -90,16 +91,25 @@ function marketMock({ holderTime = new Date(at).toISOString(), priceTime = Strin
     const u = new URL(url);
     const parts = u.pathname.split('/');
     const last = parts.at(-1);
-    const target = ['info','top_holders','pools'].includes(last) ? parts.at(-2) : last;
+    const target = ['info','top_holders','pools','trades'].includes(last) ? parts.at(-2) : last;
     const id = 'solana_' + target;
     if (last === omit) return new Response('', { status:429 });
     const rows = [
       { attributes:{ reserve_in_usd:'9999999',pool_created_at:'2026-12-01T00:00:00Z' }, relationships:{ base_token:{ data:{id:'unrelated'} } } },
       { attributes:{ reserve_in_usd:'350000',pool_created_at:'2026-12-01T00:00:00Z' }, relationships:{ base_token:{data:{id}} } }
     ];
+    if (last === 'trades') {
+      const iso = tradeTime === null ? null
+        : typeof tradeTime === 'string' ? tradeTime
+        : new Date(at).toISOString();
+      return Response.json({ data: iso ? [{ attributes:{ block_timestamp: iso } }] : [] });
+    }
     const data = last === 'info' ? { id, attributes:{ address: target, name:'Mock Liquid', mint_authority:'no',freeze_authority:'no',decimals:6,...infoOptions } }
       : last === 'top_holders' ? { id, attributes:{ last_updated_at:holderTime,holders:holderRows } }
-      : last === 'pools' ? rows : { attributes:{ token_prices:{ [target]:target === ref ? '1' : '10' }, last_trade_timestamp:{ [target]:priceTime } } };
+      : last === 'pools' ? rows : { attributes: priceAttributes ?? {
+          token_prices:{ [target]:target === ref ? '1' : '10' },
+          last_trade_timestamp:{ [target]:priceTime }
+        } };
     return Response.json({data});
   };
   return {fetcher,calls};
@@ -111,7 +121,7 @@ test('Live adapter corroborates four CoinGecko responses with finalized Solana R
   const [x,y] = await Promise.all([g.call('check_token', {mint:liquid}),g.call('check_token', {mint:liquid})]);
   assert.equal(x.decision, 'allow');
   assert.equal(y.decision, 'allow');
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 6);
   assert.equal(x.snapshots[0].metrics.liquidityUsd.value, 350000);
   assert.equal(x.snapshots[0].metrics.top10Pct.citation.dataAsOf, new Date(at).toISOString());
   assert.equal(x.snapshots[0].metrics.priceUsd.citation.dataAsOf, new Date(at).toISOString());
@@ -195,13 +205,14 @@ test('CoinGecko no remains explicit false; non-literal or missing authority neve
 });
 test('Stale, absent, future or malformed last-trade stamps block and do not price a swap', async () => {
   for (const priceTime of [(at / 1000) - 601, null, (at / 1000) + 61, 'date unknown', at]) {
-    const live = await withMockLive({priceTime});
+    // Disable trades fallback so this case asserts token_price stamp handling alone.
+    const live = await withMockLive({priceTime, tradeTime: null});
     const checked = await live.call('gate_swap',{...baseQuote,policy:'normal'});
     assert.equal(checked.decision,'block');
     assert.equal(checked.quoteAssessment,null);
     assert.ok(checked.reasons.some(r => r.code === 'stale_price'));
   }
-  const current = await withMockLive({priceTime:String((at / 1000) - 600)});
+  const current = await withMockLive({priceTime:String((at / 1000) - 600), tradeTime: null});
   const checked = await current.call('gate_swap',baseQuote);
   assert.equal(checked.decision,'warn');
   assert.equal(checked.quoteAssessment.outputUsd,99.7);
@@ -210,6 +221,16 @@ test('Stale, absent, future or malformed last-trade stamps block and do not pric
   const blocked = await conflict.call('gate_swap',baseQuote);
   assert.equal(blocked.quoteAssessment,null);
   assert.ok(blocked.reasons.some(r => r.code === 'mint_evidence_conflict'));
+});
+test('Missing token_price last_trade_timestamp falls back to CoinGecko trades block_timestamp', async () => {
+  const live = await withMockLive({
+    priceAttributes: { token_prices: { [liquid]: '10', [ref]: '1' } },
+    tradeTime: new Date(at).toISOString()
+  });
+  const checked = await live.call('check_token', { mint: liquid, policy: 'normal' });
+  assert.equal(checked.decision, 'allow');
+  assert.equal(checked.snapshots[0].metrics.priceUsd.citation.dataAsOf, new Date(at).toISOString());
+  assert.match(checked.snapshots[0].metrics.priceUsd.citation.endpoint, /\/trades$/);
 });
 test('A short holder list requires a fresh matching total, not just a low sum', async () => {
   const holderRows = tenHolderRows.slice(0,2);
