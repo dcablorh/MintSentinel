@@ -8,6 +8,8 @@ const fmt = (x, digits = 8) => typeof x === 'number' && Number.isFinite(x) ? x.t
 const signed = x => typeof x === 'number' && Number.isFinite(x) ? (x >= 0 ? '+' : '') + x.toFixed(4) + '%' : 'Unavailable';
 
 export function renderMarkdown(r) {
+  const live = r.mode === 'live';
+  const valuation = live ? 'CoinGecko' : 'Synthetic';
   const escape = x => String(x).replace(/[|\n\r`\[\]<>]/g, ' ');
   const rows = [];
   for (const s of r.snapshots) {
@@ -22,7 +24,7 @@ export function renderMarkdown(r) {
     }
   }
   const lines = [
-    '# Mint Sentinel policy receipt', '', '**Decision: ' + r.decision.toUpperCase() + '**',
+    '# Gateprint policy receipt', '', '**Decision: ' + r.decision.toUpperCase() + '**',
     '', '- ID: ' + r.id, '- Mode: ' + r.mode, '- Evaluated: ' + r.checkedAt, '- Policy: ' + r.request.policy,
     '- Execution authorized: no', '- Signature: ' + RECEIPT_ALG + ' stateless token (verify at /v1/receipts/{token})', '', r.notice, '',
     ...r.reasons.map(x => '- [' + x.severity.toUpperCase() + '] ' + x.message + ' ('
@@ -36,19 +38,19 @@ export function renderMarkdown(r) {
       '## Independent quote verification', '',
       '- Proposed by: ' + q.proposedBy + ' · ' + q.quoteSource,
       '- Raw amounts: ' + q.inputAmountRaw + ' in / ' + q.outputAmountRaw + ' proposed out.',
-      '- CoinGecko valuation: input ' + fmt(q.inputUsd) + ' USD; expected output ' + v.expectedOutRaw + ' raw units (' + v.method + ').',
-      '- CoinGecko prices: input ' + fmt(v.inputPriceUsd) + ' USD, output ' + fmt(v.outputPriceUsd) + ' USD; decimals ' + v.inputDecimals + ' / ' + v.outputDecimals + '.',
-      '- Proposed output value: ' + fmt(q.outputUsd) + ' USD (' + signed(q.signedDifferencePct) + ' vs CoinGecko valuation; policy max ' + q.policyMaxGapPct + '%).'
+      '- ' + valuation + ' valuation: input ' + fmt(q.inputUsd) + ' USD; expected output ' + v.expectedOutRaw + ' raw units (' + v.method + ').',
+      '- ' + valuation + ' prices: input ' + fmt(v.inputPriceUsd) + ' USD, output ' + fmt(v.outputPriceUsd) + ' USD; decimals ' + v.inputDecimals + ' / ' + v.outputDecimals + '.',
+      '- Proposed output value: ' + fmt(q.outputUsd) + ' USD (' + signed(q.signedDifferencePct) + ' vs ' + valuation + ' valuation; policy max ' + q.policyMaxGapPct + '%).'
     );
     if (q.routeCheck?.available) {
       const rc = q.routeCheck;
       lines.push(
-        '- Jupiter route quote: ' + rc.outAmountRaw + ' raw out (' + signed(rc.routeVsCoinGeckoPct) + ' vs CoinGecko; price impact '
+        '- ' + (live ? 'Jupiter route quote' : 'Synthetic route example') + ': ' + rc.outAmountRaw + ' raw out (' + signed(rc.routeVsCoinGeckoPct) + ' vs ' + valuation + '; price impact '
           + (rc.priceImpactPct === null ? 'Unavailable' : rc.priceImpactPct.toFixed(4) + '%') + '; route ' + (rc.routeLabels.join(' → ') || 'Unavailable') + ').',
         '- Proposed vs Jupiter route: ' + signed(rc.proposedVsRoutePct) + '. Source: ' + escape(rc.citation.endpoint) + ' at ' + rc.citation.retrievedAt + '.'
       );
     } else {
-      lines.push('- Jupiter route quote: Unavailable (' + escape(q.routeCheck?.reason ?? 'not requested') + ').');
+      lines.push(live ? '- Jupiter route quote: Unavailable (' + escape(q.routeCheck?.reason ?? 'not requested') + ').' : '- No live Jupiter route was requested for this synthetic example.');
     }
     lines.push('- Calculated from the price and decimals figures cited below.', '');
   }

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 176 40" role="img" aria-labelledby="title">
+  <title id="title">Gateprint</title>
+  <path d="M9 18V8h10m18 10V8H27M9 30v10h10m18-10v10H27M15 22h8m-8 6h5m4 1 5 5 9-11" transform="translate(-4 1) scale(.78)" fill="none" stroke="#002991" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="38" y="30" fill="#00183e" font-family="system-ui, Arial, sans-serif" font-weight="900" font-size="28" letter-spacing="-1.5">Gateprint</text>
+</svg>

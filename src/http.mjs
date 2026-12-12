@@ -13,7 +13,12 @@ const files = new Map([
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/adapter.js', ['adapter.js', 'text/javascript; charset=utf-8']],
   ['/wallet.js', ['wallet.js', 'text/javascript; charset=utf-8']],
-  ['/styles.css', ['styles.css', 'text/css; charset=utf-8']]
+  ['/styles.css', ['styles.css', 'text/css; charset=utf-8']],
+  ['/brand/mark.svg', ['brand/mark.svg','image/svg+xml']],
+  ['/brand/wordmark.svg', ['brand/wordmark.svg','image/svg+xml']],
+  ['/brand/favicon.svg', ['brand/favicon.svg','image/svg+xml']],
+  ['/brand/field.webp', ['brand/field.webp','image/webp']],
+  ['/brand/field-mobile.webp', ['brand/field-mobile.webp','image/webp']]
 ]);
 const routes = new Map([
   ['/v1/check_token', 'check_token'], ['/v1/gate_swap', 'gate_swap']
@@ -147,5 +152,5 @@ export function createHttp(service = fromEnv(), { devnet } = {}) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.env.PORT || 4202);
-  createHttp().listen(port, '127.0.0.1', () => console.log('Mint Sentinel: http://127.0.0.1:' + port));
+  createHttp().listen(port, '127.0.0.1', () => console.log('Gateprint: http://127.0.0.1:' + port));
 }

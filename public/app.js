@@ -49,6 +49,7 @@ function syncSwap() {
 function hideReceipt() {
   receipt = null;
   gate(null);
+  $('exec-gate').open = false;
   $('receipt').hidden = true;
   $('receipt-attribution').hidden = true;
   $('export-status').textContent = '';
@@ -67,7 +68,7 @@ form.addEventListener('reset',event => {
   tool.value = 'check_token';
   $('policy').value = 'strict';
   syncSwap();
-  discardPrevious('No check run yet. Load an example or enter a mint to start.');
+  discardPrevious('Enter a mint and run a check. Evidence and a receipt will appear here.');
 });
 function format(key,value) {
   if (value === null || value === undefined) return 'Unavailable';
@@ -110,15 +111,16 @@ function evidence(result) {
   return groups;
 }
 const pct = x => (x >= 0 ? '+' : '') + nf.format(x) + '%';
-function quoteLines(q) {
+function quoteLines(q, live) {
   const v = q.independentValuation, rc = q.routeCheck;
+  const valuation = live ? 'CoinGecko' : 'synthetic';
   const lines = [el('p','Independent quote verification','caps'),
-    el('p','CoinGecko valuation: ' + (v ? v.expectedOutRaw + ' raw out expected for ' + money.format(q.inputUsd) + ' in' : money.format(q.inputUsd) + ' in') + '.'),
-    el('p','Proposed by ' + q.proposedBy + ': ' + q.outputAmountRaw + ' raw (' + money.format(q.outputUsd) + ', ' + pct(q.signedDifferencePct ?? q.differencePct) + ' vs CoinGecko; policy max ' + q.policyMaxGapPct + '%).')];
+    el('p',(live ? 'CoinGecko' : 'Synthetic') + ' valuation: ' + (v ? v.expectedOutRaw + ' raw out expected for ' + money.format(q.inputUsd) + ' in' : money.format(q.inputUsd) + ' in') + '.'),
+    el('p','Proposed by ' + q.proposedBy + ': ' + q.outputAmountRaw + ' raw (' + money.format(q.outputUsd) + ', ' + pct(q.signedDifferencePct ?? q.differencePct) + ' vs ' + valuation + '; policy max ' + q.policyMaxGapPct + '%).')];
   if (rc && rc.available) {
-    lines.push(el('p','Live Jupiter route: ' + rc.outAmountRaw + ' raw (' + pct(rc.routeVsCoinGeckoPct) + ' vs CoinGecko' + (rc.priceImpactPct === null ? '' : ', impact ' + nf.format(rc.priceImpactPct) + '%') + (rc.routeLabels.length ? ', via ' + rc.routeLabels.join(' → ') : '') + ').'));
+    lines.push(el('p',(live ? 'Live Jupiter route: ' : 'Simulated route: ') + rc.outAmountRaw + ' raw (' + pct(rc.routeVsCoinGeckoPct) + ' vs ' + valuation + (rc.priceImpactPct === null ? '' : ', impact ' + nf.format(rc.priceImpactPct) + '%') + (rc.routeLabels.length ? ', via ' + rc.routeLabels.join(' → ') : '') + ').'));
     if (q.proposedBy === 'caller') lines.push(el('p','Caller vs route: ' + pct(rc.proposedVsRoutePct) + '.'));
-  } else if (rc) lines.push(el('p','Jupiter route quote: unavailable (' + rc.reason + ').'));
+  } else if (rc) lines.push(el('p',live ? 'Jupiter route quote: unavailable (' + rc.reason + ').' : 'No live Jupiter route was requested for this synthetic example.'));
   lines.push(el('p',q.quoteSource,'muted'));
   return lines;
 }
@@ -139,12 +141,12 @@ function show(result) {
   $('reasons').replaceChildren(...result.reasons.map(reason => el('li',reason.message)));
   $('reason-block').hidden = !result.reasons.length;
   $('quote').hidden = !result.quoteAssessment;
-  if (result.quoteAssessment) $('quote').replaceChildren(...quoteLines(result.quoteAssessment));
+  if (result.quoteAssessment) $('quote').replaceChildren(...quoteLines(result.quoteAssessment, result.mode === 'live'));
   $('permalink').href = result.permalink ? '.' + result.permalink + '?format=md' : '#';
   $('permalink').hidden = !result.permalink;
   gate(result);
   $('evidence').replaceChildren(...evidence(result));
-  $('receipt-attribution').hidden = false;
+  $('receipt-attribution').hidden = result.mode !== 'live';
   $('receipt').hidden = false;
 }
 async function run() {
@@ -238,7 +240,7 @@ async function agentDemo() {
   if (!config) {
     agentRunning = false;
     $('agent-demo').removeAttribute('aria-disabled');
-    $('agent-demo-text').textContent = 'Run autonomous agent demo';
+    $('agent-demo-text').textContent = 'Run agent walkthrough';
     step('Agent intent').fail('Service configuration is unavailable. Reload and try again.');
     return;
   }
@@ -251,30 +253,30 @@ async function agentDemo() {
   const steps = [
     step('Agent intent'), step('Connect to hosted MCP'), step('check_token · output mint'),
     step('gate_swap · server re-values the quote'), step('Adversarial probe · tampered quote'),
-    step('CoinGecko-cited decision receipt'), step('Execution gate')
+    step(live ? 'CoinGecko-cited decision receipt' : 'Synthetic decision receipt'), step('Execution gate')
   ];
   let i = 0;
   try {
-    steps[0].done('"' + plan.label + ' under the ' + plan.policy + ' policy." The agent must pass Mint Sentinel before it may sign.');
+    steps[0].done('"' + plan.label + ' under the ' + plan.policy + ' policy." The agent must pass Gateprint before it may sign.');
     i = 1; steps[1].run('POST ' + location.origin + '/mcp · initialize, tools/list');
     const init = await mcp('initialize',{ protocolVersion:'2025-11-25', capabilities:{}, clientInfo:{ name:'browser-agent-demo', version:'1.0' } });
     const listed = await mcp('tools/list',{});
     steps[1].done(init.serverInfo.name + ' ' + init.serverInfo.version + ' · tools: ' + listed.tools.map(t => t.name).join(', '));
     i = 2; steps[2].run('tools/call check_token { mint: ' + plan.outName + ', policy: ' + plan.policy + ' }');
     const token = await mcpTool('check_token',{ mint: plan.mintOut, policy: plan.policy });
-    steps[2].done(plan.outName + ': ' + codes(token) + '. Evidence: CoinGecko Token Info, holders, pools, price + Solana RPC.', token.decision);
+    steps[2].done(plan.outName + ': ' + codes(token) + '. ' + (live ? 'Evidence: CoinGecko and Solana RPC.' : 'Evidence: simulated fixture data only.'), token.decision);
     i = 3; steps[3].run(live ? 'tools/call gate_swap with no quote: the server fetches a Jupiter route and values it with CoinGecko prices.' : 'tools/call gate_swap with the agent quote ' + plan.quote + '.');
     const args = { mintIn: plan.mintIn, mintOut: plan.mintOut, amount: plan.amount, policy: plan.policy, ...(plan.quote ? { quote:{ outAmount: plan.quote } } : {}) };
     const swap = await mcpTool('gate_swap',args);
     const q = swap.quoteAssessment;
-    steps[3].done(q ? 'CoinGecko expects ' + q.independentValuation.expectedOutRaw + ' raw; proposed ' + q.outputAmountRaw + ' (' + pct(q.signedDifferencePct) + ')'
-      + (q.routeCheck.available ? '; Jupiter route ' + pct(q.routeCheck.routeVsCoinGeckoPct) + ' vs CoinGecko' : '; no route quote') + '. ' + codes(swap) + '.' : codes(swap) + '.', swap.decision);
+    steps[3].done(q ? (live ? 'CoinGecko expects ' : 'Synthetic comparison expects ') + q.independentValuation.expectedOutRaw + ' raw; proposed ' + q.outputAmountRaw + ' (' + pct(q.signedDifferencePct) + ')'
+      + (q.routeCheck.available ? '; Jupiter route ' + pct(q.routeCheck.routeVsCoinGeckoPct) + (live ? ' vs CoinGecko' : ' vs synthetic valuation') : '; no route quote') + '. ' + codes(swap) + '.' : codes(swap) + '.', swap.decision);
     i = 4;
     if (q) {
       const tampered = (BigInt(q.outputAmountRaw) * 85n / 100n).toString();
       steps[4].run('A compromised agent submits quote.outAmount ' + tampered + ' (15% worse than the route).');
       const bad = await mcpTool('gate_swap',{ ...args, quote:{ outAmount: tampered } });
-      steps[4].done('Mint Sentinel re-checked it instead of trusting it: ' + codes(bad) + '.', bad.decision);
+      steps[4].done('Gateprint re-checked it instead of trusting it: ' + codes(bad) + '.', bad.decision);
     } else steps[4].done('Skipped: no priced quote to tamper with.');
     i = 5; steps[5].run('Rendering the signed receipt…');
     activeCheck?.abort(); activeCheck = null;
@@ -282,7 +284,7 @@ async function agentDemo() {
     $('amount').value = plan.amount; $('outAmount').value = plan.quote || ''; $('policy').value = plan.policy;
     syncSwap();
     show(swap);
-    steps[5].done('Receipt ' + swap.id.slice(0,8) + '… is an HMAC-signed stateless token; every figure cites its CoinGecko, Jupiter or Solana RPC source. Data by CoinGecko API.');
+    steps[5].done('Receipt ' + swap.id.slice(0,8) + '… is an HMAC-signed token. ' + (live ? 'Figures cite the available providers. Data by CoinGecko API.' : 'The evidence is synthetic; no live market lookup ran.'));
     i = 6;
     steps[6].done(swap.decision === 'allow' ? 'UNLOCKED: an ALLOW receipt opens the optional Devnet signing proof in the receipt panel.' : 'LOCKED: ' + swap.decision.toUpperCase() + ' keeps signing disabled. The agent must not execute.', swap.decision === 'allow' ? 'allow' : 'block');
   } catch (error) {
@@ -291,11 +293,10 @@ async function agentDemo() {
   } finally {
     agentRunning = false;
     $('agent-demo').removeAttribute('aria-disabled');
-    $('agent-demo-text').textContent = 'Run autonomous agent demo again';
+    $('agent-demo-text').textContent = 'Run agent walkthrough again';
   }
 }
 $('agent-demo').addEventListener('click',() => void agentDemo());
-$('agent-demo-hero').addEventListener('click',() => void agentDemo());
 
 function save(data,mime,filename) {
   const url = URL.createObjectURL(new Blob([data],{type:mime}));
@@ -320,7 +321,7 @@ $('copy').addEventListener('click',async () => {
 });
 $('json').addEventListener('click',() => {
   if (!receipt) return;
-  save(json(receipt),'application/json','mint-sentinel-receipt.json');
+  save(json(receipt),'application/json','gateprint-receipt.json');
   $('export-status').textContent = 'JSON download started.';
 });
 $('md').addEventListener('click',async () => {
@@ -331,7 +332,7 @@ $('md').addEventListener('click',async () => {
   try {
     const body = await markdown(current);
     if (receipt === current) {
-      save(body,'text/markdown','mint-sentinel-receipt.md');
+      save(body,'text/markdown','gateprint-receipt.md');
       $('export-status').textContent = 'Markdown download started.';
     }
   } catch {
@@ -347,7 +348,7 @@ try {
   config = await configuration();
   $('environment-text').textContent = config.mode === 'fixture' ? 'Synthetic demo' : 'Live · read-only';
   $('foot-mode').textContent = config.mode === 'fixture'
-    ? 'Data by CoinGecko API · this session uses synthetic fixtures (no live query)'
+    ? 'Synthetic examples · no live market lookup'
     : 'Data by CoinGecko API · live mode (server-side key only)';
   if (config.policySourceRevision) {
     const pin = $('source-revision');

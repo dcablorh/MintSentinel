@@ -267,7 +267,12 @@ test('HTTP console configuration, real API, saved receipt, invalid input, no exe
   await once(server,'listening');
   const u = 'http://127.0.0.1:' + server.address().port;
   const req = (path, data) => fetch(u + path, { method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify(data) });
-  assert.match(await (await fetch(u)).text(), /Mint Sentinel/);
+  assert.match(await (await fetch(u)).text(), /<title>Gateprint · Solana Policy Check<\/title>/u);
+  for (const file of ['mark.svg','wordmark.svg','favicon.svg','field.webp','field-mobile.webp']) {
+    const asset = await fetch(new URL('/brand/' + file, u));
+    assert.equal(asset.status, 200);
+    assert.equal(asset.headers.get('content-type'), file.endsWith('.svg') ? 'image/svg+xml' : 'image/webp');
+  }
   assert.equal((await (await fetch(u + '/v1/config')).json()).mode,'fixture');
   assert.match(await (await fetch(u + '/app.js')).text(), /from '.\/adapter\.js'/);
   assert.match(await (await fetch(u + '/adapter.js')).text(), /export async function check/);

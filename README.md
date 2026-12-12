@@ -1,6 +1,8 @@
-# Mint Sentinel
+# Gateprint
 
-Pre-execution **agentic firewall** for the Long Tail **AI Agents** track. An AI agent (or a human) proposes a Solana mint or swap; Mint Sentinel pulls live CoinGecko evidence, corroborates mint fields on Solana, **re-values the swap quote itself**, and returns **allow / warn / block** with an HMAC-signed, source-cited receipt. An allow means the evidence fell inside the selected policy; it is **not** authorization, a safety guarantee, or permission to move funds.
+Gateprint is the working name of this redesigned MintSentinel interface. The repository, established API/MCP names and earlier hosted deployment are unchanged. No trademark clearance is claimed.
+
+Pre-execution **agentic firewall** for the Long Tail **AI Agents** track. An AI agent (or a human) proposes a Solana mint or swap; Gateprint pulls live CoinGecko evidence, corroborates mint fields on Solana, **re-values the swap quote itself**, and returns **allow / warn / block** with an HMAC-signed, source-cited receipt. An allow means the evidence fell inside the selected policy; it is **not** authorization, a safety guarantee, or permission to move funds.
 
 Built for [Long Tail AI Agents with CoinGecko data](https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data/).
 
@@ -9,7 +11,7 @@ Built for [Long Tail AI Agents with CoinGecko data](https://superteam.fun/earn/l
 | **Live app** | https://mint-sentinel.vercel.app (live mode, CoinGecko key held server-side only) |
 | **Hosted MCP** | `POST https://mint-sentinel.vercel.app/mcp` (JSON-RPC 2.0: `initialize`, `tools/list`, `tools/call`) |
 | **REST** | `POST /v1/check_token`, `POST /v1/gate_swap`, `GET /v1/receipts/{receiptToken}` |
-| **Agent demo** | Click **Run autonomous agent demo** on the live app |
+| **Agent demo** | Click **Run agent walkthrough** on the live app |
 
 ---
 
@@ -117,13 +119,13 @@ Attribution (console, receipts, agent demo): **Data by CoinGecko API**
 
 ## Autonomous agent demo (on the live app)
 
-**Run autonomous agent demo** drives the hosted `/mcp` endpoint from the browser exactly as an external agent would:
+**Run agent walkthrough** drives the hosted `/mcp` endpoint from the browser exactly as an external agent would:
 
 1. **Agent intent:** "Swap 0.05 SOL for BONK under the normal policy."
 2. **Connect to hosted MCP:** `initialize` + `tools/list`
 3. **check_token** on BONK
 4. **gate_swap** with no caller quote: the server fetches a Jupiter route and values it with CoinGecko
-5. **Adversarial probe:** a compromised agent submits a quote 15% worse than the route, and Mint Sentinel blocks it
+5. **Adversarial probe:** a compromised agent submits a quote 15% worse than the route, and Gateprint blocks it
 6. **CoinGecko-cited decision receipt** rendered in the receipt panel (signed permalink, Markdown export)
 7. **Execution gate:** unlocked only on ALLOW, which opens the Devnet signing proof
 
@@ -140,7 +142,7 @@ git clone https://github.com/dcablorh/MintSentinel.git
 cd MintSentinel
 npm test          # 25 tests
 npm run demo      # stdio MCP: synthetic block, then allow
-npm start         # console http://127.0.0.1:4202 (fixture mode by default)
+npm start         # Gateprint at http://127.0.0.1:4202 (synthetic fixture mode by default)
 ```
 
 | Env (names only) | Default / notes |
@@ -158,11 +160,13 @@ npm start         # console http://127.0.0.1:4202 (fixture mode by default)
 
 ## Screenshots
 
+The numbered captures below are historical reference from the earlier MintSentinel release, not current Gateprint or live-verification evidence. See [the design and QA notes](docs/gateprint-design.md) for this review candidate.
+
 Captured at 1440×900 from https://mint-sentinel.vercel.app with live CoinGecko, Jupiter and Solana RPC evidence.
 
 | Shot | File | What it shows |
 |---|---|---|
-| Workbench | [`01-workbench.png`](docs/screenshots/01-workbench.png) | Live mode, **Run autonomous agent demo** entry point |
+| Workbench | [`01-workbench.png`](docs/screenshots/01-workbench.png) | Live mode, **Run agent walkthrough** entry point |
 | Strict block | [`02-block-risky.png`](docs/screenshots/02-block-risky.png) | USDC under **strict** → BLOCK (active mint + freeze authority), execution gate locked |
 | Allow + quote verification | [`03-allow-quote.png`](docs/screenshots/03-allow-quote.png) | 0.05 SOL → BONK → ALLOW with the independent CoinGecko valuation, Jupiter route check and unlocked Devnet gate |
 | Agent demo | [`04-agent-demo.png`](docs/screenshots/04-agent-demo.png) | Seven-step agent run over hosted MCP, including the blocked tampered quote |
@@ -186,7 +190,7 @@ See [docs/demo.md](docs/demo.md) for the ≤3 min demo script.
 
 ## Honesty / non-goals
 
-- Mint Sentinel never signs, swaps or moves mainnet funds. The only transaction it builds is an optional, ALLOW-gated **Devnet** memo that the user's own wallet signs.
+- Gateprint never signs, swaps or moves mainnet funds. The only transaction it builds is an optional, ALLOW-gated **Devnet** memo that the user's own wallet signs.
 - Fixture results are synthetic and labeled as such. Live results come from the cited sources at request time.
 - Track: AI Agents.
 
