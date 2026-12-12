@@ -9,6 +9,7 @@
     "mcp": "node src/mcp.mjs",
     "test": "node --test",
     "demo": "node scripts-demo.mjs",
-    "smoke:solana": "node scripts-solana-read.mjs"
+    "smoke:solana": "node scripts-solana-read.mjs",
+    "smoke:live": "node scripts/smoke-live.mjs"
   }
 }

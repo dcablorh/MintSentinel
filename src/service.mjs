@@ -39,9 +39,9 @@ export function renderMarkdown(r) {
   return lines.join('\n') + '\n';
 }
 
-export function createService({ mode = 'fixture', research, key, now = Date.now, rpcUrl } = {}) {
+export function createService({ mode = 'fixture', research, key, now = Date.now, rpcUrl, baseUrl } = {}) {
   if (!['live', 'fixture'].includes(mode)) throw new Error('GATE_MODE must be fixture or live.');
-  const lookup = research ?? (mode === 'live' ? createLiveResearch({ key, now, rpcUrl }) : fixture);
+  const lookup = research ?? (mode === 'live' ? createLiveResearch({ key, now, rpcUrl, baseUrl }) : fixture);
   const receipts = new Map();
   async function call(tool, input) {
     if (tool === 'get_receipt') {
@@ -73,5 +73,8 @@ export function createService({ mode = 'fixture', research, key, now = Date.now,
   return { call, mode };
 }
 export const fromEnv = () => createService({
-  mode: process.env.GATE_MODE || 'fixture', key: process.env.COINGECKO_API_KEY, rpcUrl: process.env.SOLANA_RPC_URL
+  mode: process.env.GATE_MODE || 'fixture',
+  key: process.env.COINGECKO_API_KEY,
+  rpcUrl: process.env.SOLANA_RPC_URL,
+  baseUrl: process.env.COINGECKO_BASE_URL
 });

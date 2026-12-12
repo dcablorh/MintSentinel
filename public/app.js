@@ -48,6 +48,7 @@ function syncSwap() {
 function hideReceipt() {
   receipt = null;
   $('receipt').hidden = true;
+  $('receipt-attribution').hidden = true;
   $('export-status').textContent = '';
 }
 function discardPrevious(message = 'Inputs changed. Run a new policy check.') {
@@ -117,6 +118,7 @@ function show(result) {
     $('quote').textContent = nf.format(result.quoteAssessment.differencePct) + '% from reference. ' + result.quoteAssessment.quoteSource;
   }
   $('evidence').replaceChildren(...evidence(result));
+  $('receipt-attribution').hidden = false;
   $('receipt').hidden = false;
 }
 async function run() {
@@ -196,9 +198,9 @@ $('md').addEventListener('click',async () => {
 try {
   const config = await configuration();
   $('environment-text').textContent = config.mode === 'fixture' ? 'Synthetic demo' : 'Live · read-only';
-  if (config.mode === 'fixture') {
-    $('foot-mode').textContent = 'Illustrative values only. This demo does not query CoinGecko or Solana.';
-  }
+  $('foot-mode').textContent = config.mode === 'fixture'
+    ? 'Data by CoinGecko API · this session uses synthetic fixtures (no live query)'
+    : 'Data by CoinGecko API · live mode (server-side key only)';
   if (config.policySourceRevision) {
     const pin = $('source-revision');
     pin.textContent = 'Policy source ' + config.policySourceRevision;

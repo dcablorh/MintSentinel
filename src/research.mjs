@@ -1,13 +1,52 @@
 import { isMint, metric, source, sourceIsFresh, SOURCE_MAX_AGE_MS } from './model.mjs';
 import { createMintReader } from './solana-rpc.mjs';
 
-const ROOT = 'https://pro-api.coingecko.com/api/v3';
+export const DEFAULT_COINGECKO_BASE_URL = 'https://pro-api.coingecko.com/api/v3';
+const ALLOWED_COINGECKO_BASE_URLS = new Set([
+  DEFAULT_COINGECKO_BASE_URL,
+  'https://api.coingecko.com/api/v3'
+]);
+export function resolveCoinGeckoBaseUrl(value = DEFAULT_COINGECKO_BASE_URL) {
+  if (typeof value !== 'string') throw new Error('COINGECKO_BASE_URL must be an allowlisted CoinGecko API root.');
+  const root = value.replace(/\/$/, '');
+  if (!ALLOWED_COINGECKO_BASE_URLS.has(root)) {
+    throw new Error('COINGECKO_BASE_URL must be an allowlisted CoinGecko API root.');
+  }
+  return root;
+}
 export const FIXTURE = Object.freeze({
   liquid: '11111111111111111111111111111112',
   risky: '11111111111111111111111111111113',
   reference: '11111111111111111111111111111114',
   unavailable: '11111111111111111111111111111116'
 });
+/** Verified Solana mints for live demos. Hints are expectations, not fabricated verdicts. */
+export const LIVE_ALLOWLIST = Object.freeze([
+  Object.freeze({
+    mint: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263',
+    symbol: 'BONK',
+    role: 'allow-candidate',
+    hint: 'Revoked mint/freeze on RPC+Token Info. Expect allow under normal when CoinGecko holders, pools, and fresh price all return; strict may warn/block on liquidity floor.'
+  }),
+  Object.freeze({
+    mint: 'So11111111111111111111111111111111111111112',
+    symbol: 'WSOL',
+    role: 'allow-or-warn-candidate',
+    hint: 'Revoked authorities; high top-holder share can warn/block under strict (45%) while often staying under normal (65%).'
+  }),
+  Object.freeze({
+    mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+    symbol: 'USDC',
+    role: 'warn-and-block-candidate',
+    hint: 'Active mint+freeze authority. Expect warn under normal and block under strict when CoinGecko corroborates.'
+  }),
+  Object.freeze({
+    mint: 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB',
+    symbol: 'USDT',
+    role: 'warn-candidate',
+    hint: 'Stablecoin with issuer authorities; treat like USDC for authority-driven warn/block once live evidence is complete.'
+  })
+]);
 const fixedAt = '2026-12-10T00:00:00.000Z';
 const rows = {
   [FIXTURE.liquid]: ['Liquid example', false, false, 785000, 19, 830, 10, 6],
@@ -44,17 +83,22 @@ const tradeStamp = v => {
   return Number.isSafeInteger(seconds) && seconds > 0 && seconds <= 253402300799
     ? new Date(seconds * 1000).toISOString() : null;
 };
-export function createLiveResearch({ key, fetcher = fetch, now = Date.now, rpcUrl } = {}) {
+const authHeaderName = root => root.includes('pro-api.coingecko.com') ? 'x-cg-pro-api-key' : 'x-cg-demo-api-key';
+export function createLiveResearch({
+  key, fetcher = fetch, now = Date.now, rpcUrl, baseUrl = DEFAULT_COINGECKO_BASE_URL
+} = {}) {
+  const root = resolveCoinGeckoBaseUrl(baseUrl);
+  const headerName = authHeaderName(root);
   const readMint = createMintReader({ endpoint: rpcUrl, fetcher, now });
   const cache = new Map();
   const inflight = new Map();
   let quotaUntil = 0;
   async function fetchPart(path) {
-    const endpoint = ROOT + path;
+    const endpoint = root + path;
     try {
       const result = await fetcher(endpoint, {
         redirect: 'error',
-        headers: { 'x-cg-pro-api-key': key, accept: 'application/json' },
+        headers: { [headerName]: key, accept: 'application/json' },
         signal: AbortSignal.timeout(5000)
       });
       if (!result.ok) {
@@ -86,10 +130,18 @@ export function createLiveResearch({ key, fetcher = fetch, now = Date.now, rpcUr
   async function load(mint) {
     const at = now();
     const token = '/onchain/networks/solana/tokens/' + mint;
-    const [info, holders, pools, price, mintProof] = await Promise.all([
+    // Pro token_price often omits last_trade_timestamp; /trades supplies a real block_timestamp for freshness.
+    const [info, holders, pools, price, trades, mintProof] = await Promise.all([
       fetchPart(token + '/info'), fetchPart(token + '/top_holders?holders=10'),
-      fetchPart(token + '/pools'), fetchPart('/onchain/simple/networks/solana/token_price/' + mint), readMint(mint)
+      fetchPart(token + '/pools'),
+      fetchPart('/onchain/simple/networks/solana/token_price/' + mint + '?include_last_trade_timestamp=true'),
+      fetchPart(token + '/trades'),
+      readMint(mint)
     ]);
+    const marketParts = [info, holders, pools, price];
+    if (marketParts.every(part => part.error === 401 || part.error === 403)) {
+      return missing(mint, 'live', 'CoinGecko rejected the API credentials for onchain market data.');
+    }
     const expectedId = 'solana_' + mint;
     const infoAttrs = info.data?.id === expectedId && info.data.attributes?.address === mint ? info.data.attributes : null;
     const holdersAttrs = holders.data?.id === expectedId ? holders.data.attributes : null;
@@ -125,7 +177,18 @@ export function createLiveResearch({ key, fetcher = fetch, now = Date.now, rpcUr
       }
     }
     const p = asNumber(price.data?.attributes?.token_prices?.[mint], Number.MIN_VALUE, 1e18);
-    const priceStamp = tradeStamp(price.data?.attributes?.last_trade_timestamp?.[mint]);
+    const priceStampFromSimple = tradeStamp(price.data?.attributes?.last_trade_timestamp?.[mint]);
+    let tradeStampIso = null;
+    if (Array.isArray(trades.data)) {
+      for (const trade of trades.data) {
+        const ts = stamp(trade?.attributes?.block_timestamp);
+        if (ts) { tradeStampIso = ts; break; }
+      }
+    }
+    const priceStamp = priceStampFromSimple ?? tradeStampIso;
+    const priceCitation = priceStampFromSimple || !tradeStampIso
+      ? { ...price.citation, dataAsOf: priceStampFromSimple }
+      : { ...trades.citation, dataAsOf: tradeStampIso };
     const d = asNumber(infoAttrs?.decimals, 0, 18);
     const paired = (name, coinGeckoValue) => {
       const solanaValue = mintProof.values?.[name] ?? null;
@@ -144,7 +207,7 @@ export function createLiveResearch({ key, fetcher = fetch, now = Date.now, rpcUr
       decimals: paired('decimals', Number.isInteger(d) ? d : null),
       top10Pct: metric(concentration, { ...holders.citation, dataAsOf: holderStamp }),
       liquidityUsd: metric(reserve, pools.citation), poolHours: metric(age, pools.citation),
-      priceUsd: metric(p, { ...price.citation, dataAsOf: priceStamp })
+      priceUsd: metric(p, priceCitation)
     };
     return {
       origin: 'live', mint, name: typeof infoAttrs?.name === 'string' ? infoAttrs.name.slice(0, 100) : mint,
