@@ -29,16 +29,24 @@ async function readJson(req) {
   }
   try { return JSON.parse(Buffer.concat(parts).toString('utf8')); } catch { return null; }
 }
+// Hosted deploys: exact hostnames only (PUBLIC_HOSTS, comma-separated, plus Vercel system URLs).
+function publicHosts() {
+  const list = [process.env.PUBLIC_HOSTS, process.env.VERCEL_PROJECT_PRODUCTION_URL, process.env.VERCEL_URL, process.env.VERCEL_BRANCH_URL]
+    .filter(Boolean).join(',').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
+  return new Set(list);
+}
 export function createHttp(service = fromEnv()) {
   const server = createServer(async (req, res) => {
     function send(status, data, type = 'application/json; charset=utf-8') {
       res.writeHead(status, { ...headers, 'Content-Type': type });
       res.end(type.startsWith('application/json') ? JSON.stringify(data) : data);
     }
-    const authority = req.headers.host ?? '';
-    if (!/^(127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(authority) ||
-        (req.headers.origin && req.headers.origin !== 'http://' + authority)) {
-      return send(403, { error: 'Local same-origin requests only.' });
+    const authority = (req.headers.host ?? '').toLowerCase();
+    const local = /^(127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(authority);
+    const hosted = !local && publicHosts().has(authority);
+    const expectedOrigin = (hosted ? 'https://' : 'http://') + authority;
+    if ((!local && !hosted) || (req.headers.origin && req.headers.origin !== expectedOrigin)) {
+      return send(403, { error: 'Same-origin requests to an allowed host only.' });
     }
     const url = new URL(req.url, 'http://127.0.0.1');
     try {
