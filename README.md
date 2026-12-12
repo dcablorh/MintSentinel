@@ -4,6 +4,8 @@ Pre-execution **agentic firewall** for the Long Tail **AI Agents** track: agents
 
 Built for [Long Tail AI Agents with CoinGecko data](https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data/).
 
+**Live demo:** https://mint-sentinel.vercel.app (`GATE_MODE=live`; the CoinGecko key is held server-side in Vercel env vars). API: `POST https://mint-sentinel.vercel.app/v1/check_token` with `{"mint":"<solana mint>","policy":"normal|strict"}`.
+
 ---
 
 ## Setup
@@ -83,16 +85,19 @@ HTTP (same process): `POST /v1/check_token`, `POST /v1/gate_swap`, `GET /v1/rece
 
 ## Screenshots
 
-Place captures under `docs/screenshots/` (PNG) and link them here before Earn submit:
+Captured at 1440×900 from the live deploy (https://mint-sentinel.vercel.app) with live CoinGecko and Solana RPC evidence.
 
-| Shot | File (placeholder) | Capture |
+| Shot | File | What it shows |
 |---|---|---|
-| Workbench idle | `docs/screenshots/01-workbench.png` | Hero + form; footer shows **Data by CoinGecko API** |
-| Strict block | `docs/screenshots/02-block-risky.png` | Fixture **Risky mint** → BLOCK + reasons |
-| Strict allow | `docs/screenshots/03-allow-quote.png` | Fixture **Swap quote** → ALLOW + receipt export |
-| Fail-closed live | `docs/screenshots/04-live-no-key.png` | Optional: `GATE_MODE=live` without key → credentials block |
+| Workbench | [`01-workbench.png`](docs/screenshots/01-workbench.png) | Live-mode workbench (LIVE · READ-ONLY) |
+| Strict block | [`02-block-risky.png`](docs/screenshots/02-block-risky.png) | USDC under **strict** → BLOCK (mint + freeze authority active) with per-field sources |
+| Allow | [`03-allow-quote.png`](docs/screenshots/03-allow-quote.png) | BONK under **normal** → ALLOW (authorities revoked, holders, pool reserve/age, fresh price) |
+| Live warn | [`04-live-no-key.png`](docs/screenshots/04-live-no-key.png) | USDC under **normal** → WARN, same evidence, policy-dependent outcome |
 
-_Until those files exist, judges should run `npm start` and use the fixture chips._
+![Workbench](docs/screenshots/01-workbench.png)
+![Strict block](docs/screenshots/02-block-risky.png)
+![Allow](docs/screenshots/03-allow-quote.png)
+![Live warn](docs/screenshots/04-live-no-key.png)
 
 ---
 
@@ -113,7 +118,9 @@ See also [docs/demo.md](docs/demo.md).
 
 ## Deploy / public URL
 
-HTTP binds **localhost only** by design (no public multi-tenant hardening yet).
+**Production:** https://mint-sentinel.vercel.app (Vercel, `api/index.mjs` adapter + `vercel.json`).
+
+Locally the HTTP server binds **localhost only**. On Vercel, requests are accepted only for the deployment's own hostnames (`VERCEL_PROJECT_PRODUCTION_URL`, `VERCEL_URL`, `VERCEL_BRANCH_URL`, optional `PUBLIC_HOSTS`) with a same-origin check. Receipts are process-local, so `GET /v1/receipts/{id}` can 404 if a later request lands on a different serverless instance.
 
 **Judge path:** clone + `npm start` → http://127.0.0.1:4202  
 
@@ -124,7 +131,7 @@ node scripts/build-private-preview.mjs preview
 # serve preview/ with any static HTTP server
 ```
 
-No production public deploy is claimed in this README until a host URL is added here.
+Server-side env on Vercel: `GATE_MODE=live`, `COINGECKO_API_KEY` (sensitive), `COINGECKO_BASE_URL`.
 
 ---
 
