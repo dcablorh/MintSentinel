@@ -1,4 +1,5 @@
-import { check, configuration, markdown } from './adapter.js';
+import { check, configuration, markdown, post, mcp, mcpTool } from './adapter.js';
+import { connectWallet, toBase64, fromBase64 } from './wallet.js';
 
 const $ = id => document.getElementById(id);
 const labels = {
@@ -18,7 +19,7 @@ const decisions = {
 const nf = new Intl.NumberFormat(undefined,{maximumFractionDigits:3});
 const money = new Intl.NumberFormat(undefined,{style:'currency',currency:'USD',maximumFractionDigits:2});
 const form = $('gate'), tool = $('tool'), submit = $('submit');
-let activeCheck = null, receipt = null;
+let activeCheck = null, receipt = null, config = null, agentRunning = false;
 
 function el(tag, text, className) {
   const node = document.createElement(tag);
@@ -42,11 +43,12 @@ function state(name, message, retryable = false) {
 function syncSwap() {
   const swap = tool.value === 'gate_swap';
   $('swap').hidden = !swap;
-  for (const id of ['mintOut','amount','outAmount']) $(id).required = swap;
+  for (const id of ['mintOut','amount']) $(id).required = swap;
   document.querySelector('label[for="mint"]').textContent = swap ? 'Input mint address' : 'Solana mint address';
 }
 function hideReceipt() {
   receipt = null;
+  gate(null);
   $('receipt').hidden = true;
   $('receipt-attribution').hidden = true;
   $('export-status').textContent = '';
@@ -107,6 +109,29 @@ function evidence(result) {
   }
   return groups;
 }
+const pct = x => (x >= 0 ? '+' : '') + nf.format(x) + '%';
+function quoteLines(q) {
+  const v = q.independentValuation, rc = q.routeCheck;
+  const lines = [el('p','Independent quote verification','caps'),
+    el('p','CoinGecko valuation: ' + (v ? v.expectedOutRaw + ' raw out expected for ' + money.format(q.inputUsd) + ' in' : money.format(q.inputUsd) + ' in') + '.'),
+    el('p','Proposed by ' + q.proposedBy + ': ' + q.outputAmountRaw + ' raw (' + money.format(q.outputUsd) + ', ' + pct(q.signedDifferencePct ?? q.differencePct) + ' vs CoinGecko; policy max ' + q.policyMaxGapPct + '%).')];
+  if (rc && rc.available) {
+    lines.push(el('p','Live Jupiter route: ' + rc.outAmountRaw + ' raw (' + pct(rc.routeVsCoinGeckoPct) + ' vs CoinGecko' + (rc.priceImpactPct === null ? '' : ', impact ' + nf.format(rc.priceImpactPct) + '%') + (rc.routeLabels.length ? ', via ' + rc.routeLabels.join(' → ') : '') + ').'));
+    if (q.proposedBy === 'caller') lines.push(el('p','Caller vs route: ' + pct(rc.proposedVsRoutePct) + '.'));
+  } else if (rc) lines.push(el('p','Jupiter route quote: unavailable (' + rc.reason + ').'));
+  lines.push(el('p',q.quoteSource,'muted'));
+  return lines;
+}
+function gate(result) {
+  const open = Boolean(result && result.decision === 'allow' && result.receiptToken);
+  $('exec-gate').dataset.state = open ? 'unlocked' : 'locked';
+  $('gate-badge').textContent = open ? 'Unlocked · allow' : 'Locked';
+  $('wallet-sign').disabled = !open;
+  $('wallet-status').textContent = '';
+  $('gate-status').textContent = !result ? 'Only an ALLOW decision unlocks the Devnet proof. WARN and BLOCK keep it locked.'
+    : open ? 'ALLOW receipt verified. Optionally connect a Solana wallet (set to Devnet) to sign a memo that anchors this receipt on Devnet. No funds move.'
+    : 'Locked: this receipt is ' + result.decision.toUpperCase() + '. Only ALLOW unlocks the Devnet proof, and the server enforces the same rule.';
+}
 function show(result) {
   receipt = result;
   state(result.decision,decisions[result.decision]);
@@ -114,9 +139,10 @@ function show(result) {
   $('reasons').replaceChildren(...result.reasons.map(reason => el('li',reason.message)));
   $('reason-block').hidden = !result.reasons.length;
   $('quote').hidden = !result.quoteAssessment;
-  if (result.quoteAssessment) {
-    $('quote').textContent = nf.format(result.quoteAssessment.differencePct) + '% from reference. ' + result.quoteAssessment.quoteSource;
-  }
+  if (result.quoteAssessment) $('quote').replaceChildren(...quoteLines(result.quoteAssessment));
+  $('permalink').href = result.permalink ? '.' + result.permalink + '?format=md' : '#';
+  $('permalink').hidden = !result.permalink;
+  gate(result);
   $('evidence').replaceChildren(...evidence(result));
   $('receipt-attribution').hidden = false;
   $('receipt').hidden = false;
@@ -127,7 +153,7 @@ async function run() {
   const action = tool.value, mint = $('mint').value.trim(), policy = $('policy').value;
   const data = action === 'gate_swap' ? {
     mintIn:mint,mintOut:$('mintOut').value.trim(),amount:$('amount').value.trim(),
-    quote:{outAmount:$('outAmount').value.trim()},policy
+    ...($('outAmount').value.trim() ? { quote:{outAmount:$('outAmount').value.trim()} } : {}),policy
   } : { mint,policy };
   const controller = new AbortController();
   activeCheck = controller;
@@ -151,6 +177,126 @@ $('retry').addEventListener('click',() => {
   submit.focus();
   if (form.reportValidity()) void run();
 });
+$('wallet-sign').addEventListener('click',async () => {
+  const current = receipt;
+  if (!current || current.decision !== 'allow' || $('wallet-sign').disabled) return;
+  const status = msg => { if (receipt === current) $('wallet-status').textContent = msg; };
+  $('wallet-sign').disabled = true;
+  try {
+    status('Looking for a Solana wallet…');
+    const wallet = await connectWallet();
+    if (!wallet) { status('No Solana wallet found in this browser. Install Phantom or Solflare, switch it to Devnet, then reload.'); return; }
+    status('Connected ' + wallet.name + ' · ' + wallet.address.slice(0,4) + '…' + wallet.address.slice(-4) + '. Preparing a Devnet memo transaction…');
+    const prepared = await post('./v1/devnet/prepare',{ receiptToken: current.receiptToken, payer: wallet.address });
+    if (wallet.signTransaction) {
+      status('Approve the Devnet memo in ' + wallet.name + '. Memo: ' + prepared.memo);
+      const signedTx = await wallet.signTransaction(fromBase64(prepared.transaction));
+      const sent = await post('./v1/devnet/submit',{ receiptToken: current.receiptToken, payer: wallet.address, signedTransaction: toBase64(signedTx) });
+      if (receipt !== current) return;
+      if (sent.broadcast) {
+        const link = el('a','View on Solana Explorer (Devnet)');
+        link.href = sent.explorer; link.target = '_blank'; link.rel = 'noopener';
+        $('wallet-status').replaceChildren('Signature verified and sent to Devnet: ' + sent.signature.slice(0,10) + '… ', link);
+      } else {
+        status('Signature verified server-side, but Devnet did not accept the broadcast: ' + sent.error.replace(/\.?$/, '.') + ' Fund this wallet with Devnet SOL (faucet.solana.com) and retry.');
+      }
+    } else if (wallet.signMessage) {
+      status('Approve the receipt message in ' + wallet.name + '.');
+      const signature = await wallet.signMessage(new TextEncoder().encode(prepared.memo));
+      const verified = await post('./v1/devnet/verify_message',{ receiptToken: current.receiptToken, payer: wallet.address, signature: toBase64(signature) });
+      status('Signed attestation verified for ' + verified.payer.slice(0,4) + '…' + verified.payer.slice(-4) + '. ' + verified.note);
+    } else status(wallet.name + ' cannot sign transactions or messages here.');
+  } catch (error) {
+    status('Devnet proof not completed: ' + (error && error.message ? error.message : 'wallet request was cancelled.'));
+  } finally {
+    if (receipt === current) $('wallet-sign').disabled = false;
+  }
+});
+
+function step(title, detail = 'Waiting…') {
+  const li = el('li');
+  const body = el('div');
+  const h = el('h4',title), p = el('p',detail), badge = el('span','Queued','step-state');
+  body.append(h,p);
+  li.append(body,badge);
+  li.dataset.state = 'queued';
+  $('agent-steps').append(li);
+  return {
+    run(msg) { li.dataset.state = 'running'; badge.textContent = 'Running'; if (msg) p.textContent = msg; },
+    done(msg, verdict) { li.dataset.state = 'done'; badge.textContent = verdict ? verdict.toUpperCase() : 'Done'; if (verdict) li.dataset.verdict = verdict; p.textContent = msg; },
+    fail(msg) { li.dataset.state = 'failed'; badge.textContent = 'Failed'; p.textContent = msg; }
+  };
+}
+const codes = r => r.reasons.length ? r.reasons.map(x => x.code + ' (' + x.severity + ')').join(', ') : 'no policy findings';
+async function agentDemo() {
+  if (agentRunning) return;
+  agentRunning = true;
+  $('agent-demo').setAttribute('aria-disabled','true');
+  $('agent-demo-text').textContent = 'Agent running…';
+  $('agent-steps').replaceChildren();
+  document.getElementById('agent').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  if (!config) {
+    agentRunning = false;
+    $('agent-demo').removeAttribute('aria-disabled');
+    $('agent-demo-text').textContent = 'Run autonomous agent demo';
+    step('Agent intent').fail('Service configuration is unavailable. Reload and try again.');
+    return;
+  }
+  const live = config.mode === 'live';
+  const allow = (config && config.liveAllowlist) || [];
+  const sym = s => (allow.find(x => x.symbol === s) || {}).mint;
+  const plan = live
+    ? { label: 'Swap 0.05 SOL for BONK', mintIn: sym('WSOL'), mintOut: sym('BONK'), amount: '50000000', policy: 'normal', outName: 'BONK' }
+    : { label: 'Swap 100 Reference tokens for the Liquid example (synthetic)', mintIn: config.fixture.reference, mintOut: config.fixture.liquid, amount: '100000000', quote: '9970000', policy: 'strict', outName: 'Liquid example' };
+  const steps = [
+    step('Agent intent'), step('Connect to hosted MCP'), step('check_token · output mint'),
+    step('gate_swap · server re-values the quote'), step('Adversarial probe · tampered quote'),
+    step('CoinGecko-cited decision receipt'), step('Execution gate')
+  ];
+  let i = 0;
+  try {
+    steps[0].done('"' + plan.label + ' under the ' + plan.policy + ' policy." The agent must pass Mint Sentinel before it may sign.');
+    i = 1; steps[1].run('POST ' + location.origin + '/mcp · initialize, tools/list');
+    const init = await mcp('initialize',{ protocolVersion:'2025-11-25', capabilities:{}, clientInfo:{ name:'browser-agent-demo', version:'1.0' } });
+    const listed = await mcp('tools/list',{});
+    steps[1].done(init.serverInfo.name + ' ' + init.serverInfo.version + ' · tools: ' + listed.tools.map(t => t.name).join(', '));
+    i = 2; steps[2].run('tools/call check_token { mint: ' + plan.outName + ', policy: ' + plan.policy + ' }');
+    const token = await mcpTool('check_token',{ mint: plan.mintOut, policy: plan.policy });
+    steps[2].done(plan.outName + ': ' + codes(token) + '. Evidence: CoinGecko Token Info, holders, pools, price + Solana RPC.', token.decision);
+    i = 3; steps[3].run(live ? 'tools/call gate_swap with no quote: the server fetches a Jupiter route and values it with CoinGecko prices.' : 'tools/call gate_swap with the agent quote ' + plan.quote + '.');
+    const args = { mintIn: plan.mintIn, mintOut: plan.mintOut, amount: plan.amount, policy: plan.policy, ...(plan.quote ? { quote:{ outAmount: plan.quote } } : {}) };
+    const swap = await mcpTool('gate_swap',args);
+    const q = swap.quoteAssessment;
+    steps[3].done(q ? 'CoinGecko expects ' + q.independentValuation.expectedOutRaw + ' raw; proposed ' + q.outputAmountRaw + ' (' + pct(q.signedDifferencePct) + ')'
+      + (q.routeCheck.available ? '; Jupiter route ' + pct(q.routeCheck.routeVsCoinGeckoPct) + ' vs CoinGecko' : '; no route quote') + '. ' + codes(swap) + '.' : codes(swap) + '.', swap.decision);
+    i = 4;
+    if (q) {
+      const tampered = (BigInt(q.outputAmountRaw) * 85n / 100n).toString();
+      steps[4].run('A compromised agent submits quote.outAmount ' + tampered + ' (15% worse than the route).');
+      const bad = await mcpTool('gate_swap',{ ...args, quote:{ outAmount: tampered } });
+      steps[4].done('Mint Sentinel re-checked it instead of trusting it: ' + codes(bad) + '.', bad.decision);
+    } else steps[4].done('Skipped: no priced quote to tamper with.');
+    i = 5; steps[5].run('Rendering the signed receipt…');
+    activeCheck?.abort(); activeCheck = null;
+    tool.value = 'gate_swap'; $('mint').value = plan.mintIn; $('mintOut').value = plan.mintOut;
+    $('amount').value = plan.amount; $('outAmount').value = plan.quote || ''; $('policy').value = plan.policy;
+    syncSwap();
+    show(swap);
+    steps[5].done('Receipt ' + swap.id.slice(0,8) + '… is an HMAC-signed stateless token; every figure cites its CoinGecko, Jupiter or Solana RPC source. Data by CoinGecko API.');
+    i = 6;
+    steps[6].done(swap.decision === 'allow' ? 'UNLOCKED: an ALLOW receipt opens the optional Devnet signing proof in the receipt panel.' : 'LOCKED: ' + swap.decision.toUpperCase() + ' keeps signing disabled. The agent must not execute.', swap.decision === 'allow' ? 'allow' : 'block');
+  } catch (error) {
+    steps[i].fail(error && error.message ? error.message : 'Step failed. Do not proceed.');
+    for (const s of steps.slice(i + 1)) s.fail('Not run: an earlier step failed (fail closed).');
+  } finally {
+    agentRunning = false;
+    $('agent-demo').removeAttribute('aria-disabled');
+    $('agent-demo-text').textContent = 'Run autonomous agent demo again';
+  }
+}
+$('agent-demo').addEventListener('click',() => void agentDemo());
+$('agent-demo-hero').addEventListener('click',() => void agentDemo());
+
 function save(data,mime,filename) {
   const url = URL.createObjectURL(new Blob([data],{type:mime}));
   const a = el('a');
@@ -195,8 +341,10 @@ $('md').addEventListener('click',async () => {
   }
 });
 
+$('mcp-url').textContent = location.origin + '/mcp';
+$('mcp-example').textContent = "curl -s " + location.origin + "/mcp -H 'content-type: application/json' -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"check_token\",\"arguments\":{\"mint\":\"DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263\",\"policy\":\"normal\"}}}'";
 try {
-  const config = await configuration();
+  config = await configuration();
   $('environment-text').textContent = config.mode === 'fixture' ? 'Synthetic demo' : 'Live · read-only';
   $('foot-mode').textContent = config.mode === 'fixture'
     ? 'Data by CoinGecko API · this session uses synthetic fixtures (no live query)'

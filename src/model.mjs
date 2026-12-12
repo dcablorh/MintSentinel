@@ -77,7 +77,7 @@ export const sourceIsFresh = (timestamp, at, maxAge) => {
   const t = typeof timestamp === 'string' ? Date.parse(timestamp) : NaN;
   return Number.isFinite(t) && at - t <= maxAge && t - at <= 60_000;
 };
-export function evaluate(tool, request, snapshots, at) {
+export function evaluate(tool, request, snapshots, at, context = {}) {
   const reasons = [];
   const note = (code, severity, message, evidence = []) => reasons.push({ code, severity, message, evidence });
   const level = request.policy === 'strict' ? 'block' : 'warn';
@@ -136,31 +136,77 @@ export function evaluate(tool, request, snapshots, at) {
   }
   let quoteAssessment = null;
   if (tool === 'gate_swap') {
-    if (!request.quote) {
-      note('quote_missing', 'block', 'No output quote supplied. A swap assessment needs both raw amounts.');
+    const route = context.routeQuote ?? null;
+    const routeOk = Boolean(route && !route.error && typeof route.outAmount === 'string');
+    const callerSupplied = Boolean(request.quote);
+    const proposed = callerSupplied ? request.quote.outAmount : routeOk ? route.outAmount : null;
+    if (!proposed) {
+      note('quote_missing', 'block', 'No output quote supplied and no independent route quote was available. A swap assessment needs both raw amounts.');
     } else {
       const [a, b] = snapshots;
       const xd = a.metrics.decimals?.value, yd = b.metrics.decimals?.value;
       const xp = a.metrics.priceUsd?.value, yp = b.metrics.priceUsd?.value;
       if (!unusableQuotes.has(a.mint) && !unusableQuotes.has(b.mint) && Number.isInteger(xd) && Number.isInteger(yd) && xp > 0 && yp > 0) {
         const inputUsd = Number(request.amount) / 10 ** xd * xp;
-        const outputUsd = Number(request.quote.outAmount) / 10 ** yd * yp;
-        const differencePct = Math.abs(outputUsd / inputUsd - 1) * 100;
-        if (inputUsd > 0 && outputUsd > 0 && [inputUsd, outputUsd, differencePct].every(Number.isFinite)) {
+        const outputUsd = Number(proposed) / 10 ** yd * yp;
+        const signedDifferencePct = (outputUsd / inputUsd - 1) * 100;
+        const differencePct = Math.abs(signedDifferencePct);
+        const expectedOut = inputUsd / yp * 10 ** yd;
+        if (inputUsd > 0 && outputUsd > 0 && [inputUsd, outputUsd, differencePct, expectedOut].every(Number.isFinite)) {
           const prices = [
             { mint: a.mint, metric: 'priceUsd' }, { mint: b.mint, metric: 'priceUsd' },
             { mint: a.mint, metric: 'decimals' }, { mint: b.mint, metric: 'decimals' }
           ];
+          const routeEvidence = [{ mint: b.mint, metric: 'jupiterRouteQuote' }];
+          let routeCheck = { available: false, reason: route?.error ?? 'not_requested', citation: route?.citation ?? null };
+          if (routeOk) {
+            const routeOut = Number(route.outAmount);
+            routeCheck = {
+              available: true, provider: 'Jupiter Swap API', outAmountRaw: route.outAmount, minOutAmountRaw: route.minOutAmount ?? null,
+              slippageBps: route.slippageBps ?? null, priceImpactPct: route.priceImpactPct ?? null, routeLabels: route.routeLabels ?? [],
+              outputUsd: routeOut / 10 ** yd * yp,
+              routeVsCoinGeckoPct: (routeOut / expectedOut - 1) * 100,
+              proposedVsRoutePct: callerSupplied ? (Number(proposed) / routeOut - 1) * 100 : 0,
+              citation: route.citation
+            };
+          }
           quoteAssessment = {
-            inputUsd, outputUsd, differencePct, inputAmountRaw: request.amount, outputAmountRaw: request.quote.outAmount,
-            quoteSource: 'Caller-supplied; not verified against a DEX, route, fee or executable quote.',
+            inputUsd, outputUsd, differencePct, signedDifferencePct, inputAmountRaw: request.amount, outputAmountRaw: proposed,
+            proposedBy: callerSupplied ? 'caller' : 'jupiter',
+            quoteSource: callerSupplied
+              ? (routeOk ? 'Caller-supplied; independently re-checked server-side against CoinGecko prices and a live Jupiter route quote.'
+                : 'Caller-supplied; independently re-checked server-side against CoinGecko prices. No executable route quote was available.')
+              : 'No caller quote; the server fetched a live Jupiter route quote and valued it against CoinGecko prices.',
+            independentValuation: {
+              provider: 'CoinGecko API', method: 'input amount × CoinGecko USD price ÷ output CoinGecko USD price, decimal-normalized',
+              inputPriceUsd: xp, outputPriceUsd: yp, inputDecimals: xd, outputDecimals: yd,
+              expectedOutRaw: BigInt(Math.floor(expectedOut)).toString(), expectedOutUsd: inputUsd,
+              evidence: prices
+            },
+            routeCheck,
+            policyMaxGapPct: thresholds.maxGapPct,
             evidence: prices
           };
-          if (differencePct > thresholds.maxGapPct + 1e-10) note('execution_gap', level, 'Quote differs from the indicative USD reference beyond policy.', prices);
+          const pct = x => (Math.round(x * 10000) / 10000) + '%';
+          if (differencePct > thresholds.maxGapPct + 1e-10) {
+            note('execution_gap', level, 'Proposed output deviates ' + pct(signedDifferencePct) + ' from the independent CoinGecko valuation (policy max ' + pct(thresholds.maxGapPct) + ').', prices);
+          }
+          const severe = Math.max(5, thresholds.maxGapPct * 5);
+          if (differencePct > severe) {
+            note('quote_deviation_severe', 'block', 'Proposed output is more than ' + pct(severe) + ' away from live CoinGecko market value. Blocked under every policy.', prices);
+          }
+          if (routeOk && callerSupplied && Math.abs(routeCheck.proposedVsRoutePct) > thresholds.maxGapPct + 1e-10) {
+            note('quote_route_mismatch', level, 'Caller quote differs ' + pct(routeCheck.proposedVsRoutePct) + ' from the live Jupiter route quote (policy max ' + pct(thresholds.maxGapPct) + ').', routeEvidence);
+          }
+          if (routeOk && routeCheck.priceImpactPct !== null && routeCheck.priceImpactPct > thresholds.maxGapPct + 1e-10) {
+            note('route_price_impact', level, 'Live route price impact ' + pct(routeCheck.priceImpactPct) + ' exceeds the policy maximum.', routeEvidence);
+          }
         }
       }
       if (!quoteAssessment) note('quote_unverifiable', 'block', 'Current evidence cannot price both sides of the proposed quote.');
-      else if (snapshots.some(s => s.origin === 'live')) note('quote_unverified', 'warn', 'The proposed output has not been verified against an executable quote.');
+      else if (snapshots.some(s => s.origin === 'live') && !routeOk) {
+        note('quote_unverified', 'warn', 'The proposed output was checked against CoinGecko prices but not against an executable route quote.');
+      }
     }
   }
   const decision = reasons.some(x => x.severity === 'block') ? 'block' : reasons.length ? 'warn' : 'allow';

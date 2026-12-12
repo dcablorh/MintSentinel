@@ -104,11 +104,48 @@ details p { font:400 .74rem/1.4 ui-monospace,monospace; overflow-wrap:anywhere }
 .export-status:empty { display:none }
 .attribution { margin:14px 0 0; font:650 .78rem/1.4 ui-monospace,SFMono-Regular,monospace; letter-spacing:.04em; color:#342d96 }
 .method { padding-block:48px 26px }
-.method-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px }
+.method-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px }
 .method article { border:1px solid var(--line); background:var(--surface); border-radius:12px; padding:14px }
 .method article p:not(.method-id) { color:var(--muted); font-size:.87rem; margin:6px 0 0 }
 .method-id { color:#3630a0; margin-bottom:9px }
 .foot { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px 12px; border-top:1px solid var(--line); padding-block:14px 24px; color:var(--muted); font-size:.78rem }
+.hero-actions { display:flex; flex-wrap:wrap; align-items:center; gap:16px; margin-top:14px }
+.hero-actions .hero-action { margin-top:0 }
+.hero-button { min-height:46px; display:inline-flex; align-items:center; gap:10px; border:1px solid #fff; border-radius:8px; padding:8px 14px; background:#fff; color:#2a2482; font-weight:750 }
+.hero-button:hover { background:#e9e7ff }
+.hero-button:focus-visible { outline-color:#fff }
+.primary:disabled { cursor:not-allowed; background:#a9a7c9; border-color:#a9a7c9; color:#f4f4fb }
+.link-button { display:inline-flex; align-items:center; text-decoration:none }
+.quote p { margin:0 0 4px }
+.quote p:last-child { margin-bottom:0 }
+.quote .caps { color:#3b358f; margin-bottom:6px }
+.exec-gate { margin:14px 0 0; border:1px dashed var(--control); border-radius:10px; padding:12px; background:#f8f8fd }
+.exec-gate[data-state=unlocked] { border-style:solid; border-color:#7db690; background:#edf9f0 }
+.exec-gate .row { margin-top:8px }
+.exec-gate p { font-size:.85rem; margin:6px 0 0 }
+.gate-head { display:flex; align-items:center; gap:9px; flex-wrap:wrap }
+.gate-badge { padding:4px 8px; border-radius:99px; background:#ececf4; color:#525473 }
+.exec-gate[data-state=unlocked] .gate-badge { background:#cdeed8; color:#205d38 }
+.exec-gate a { color:var(--focus); font-weight:700 }
+.agent,.mcp { padding-block:40px 0 }
+.agent-lede { margin:0 0 12px; font-size:.9rem }
+.agent-steps { list-style:none; margin:0; padding:0; display:grid; gap:8px; counter-reset:step }
+.agent-steps:empty { display:none }
+.agent-steps li { counter-increment:step; display:grid; grid-template-columns:34px minmax(0,1fr) auto; gap:10px; align-items:start; padding:10px; border:1px solid var(--line); border-radius:10px; background:#fbfbff }
+.agent-steps li::before { content:counter(step,decimal-leading-zero); display:grid; place-items:center; width:30px; height:30px; border-radius:8px; background:var(--soft); color:#342da6; font:650 .75rem ui-monospace,monospace }
+.agent-steps h4 { font-size:.9rem }
+.agent-steps p { margin:3px 0 0; font-size:.83rem; color:var(--muted); overflow-wrap:anywhere }
+.agent-steps code { font-size:.78rem }
+.step-state { font:650 .68rem/1.4 ui-monospace,monospace; letter-spacing:.06em; text-transform:uppercase; padding:3px 7px; border-radius:99px; background:#ececf4; color:#525473; white-space:nowrap }
+.agent-steps li[data-state=running] { border-color:#a5a0e9; background:#f3f2ff }
+.agent-steps li[data-state=running] .step-state { background:#dcd9ff; color:#332b98 }
+.agent-steps li[data-verdict=allow] .step-state { background:#cdeed8; color:#205d38 }
+.agent-steps li[data-verdict=warn] .step-state { background:#fbe8b8; color:#6d4507 }
+.agent-steps li[data-verdict=block] .step-state,.agent-steps li[data-state=failed] .step-state { background:#f8d3d5; color:#7a2633 }
+.mcp-panel p { margin:0 0 10px; font-size:.92rem }
+code { font-family:ui-monospace,SFMono-Regular,monospace; font-size:.85em; background:#eeedff; border-radius:4px; padding:1px 4px }
+.code { margin:0; padding:12px; border-radius:8px; background:#1d1b4a; color:#e9e7ff; font:.78rem/1.5 ui-monospace,SFMono-Regular,monospace; white-space:pre-wrap; overflow-wrap:anywhere }
+@media (max-width:960px) { .method-grid { grid-template-columns:repeat(2,minmax(0,1fr)) } }
 @media (max-width:760px) {
   .shell { width:calc(100% - 32px) }
   .hero { gap:18px; margin-block:18px 32px }

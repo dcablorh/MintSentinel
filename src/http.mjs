@@ -4,11 +4,15 @@ import { pathToFileURL } from 'node:url';
 import { InputError } from './model.mjs';
 import { FIXTURE, LIVE_ALLOWLIST, DEFAULT_COINGECKO_BASE_URL } from './research.mjs';
 import { fromEnv } from './service.mjs';
+import { createMcpHandler, SERVER_INFO, TOOLS } from './mcp-core.mjs';
+import { createDevnet, GateLockedError } from './devnet.mjs';
+import { RECEIPT_TOKEN_PATTERN } from './receipt-token.mjs';
 
 const files = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/adapter.js', ['adapter.js', 'text/javascript; charset=utf-8']],
+  ['/wallet.js', ['wallet.js', 'text/javascript; charset=utf-8']],
   ['/styles.css', ['styles.css', 'text/css; charset=utf-8']]
 ]);
 const routes = new Map([
@@ -17,14 +21,20 @@ const routes = new Map([
 const headers = {
   'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer', 'Cross-Origin-Resource-Policy': 'same-origin',
-  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 };
-async function readJson(req) {
+// Hosted MCP is meant for agents on other origins: read-only, no cookies, so open CORS is safe here.
+const mcpCors = {
+  'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
+  'Access-Control-Allow-Headers': 'content-type, accept, mcp-protocol-version, mcp-session-id',
+  'Access-Control-Max-Age': '600', 'Cross-Origin-Resource-Policy': 'cross-origin'
+};
+async function readJson(req, limit) {
   const parts = [];
   let bytes = 0;
   for await (const part of req) {
     bytes += part.length;
-    if (bytes > 8192) return null;
+    if (bytes > limit) return null;
     parts.push(part);
   }
   try { return JSON.parse(Buffer.concat(parts).toString('utf8')); } catch { return null; }
@@ -35,21 +45,48 @@ function publicHosts() {
     .filter(Boolean).join(',').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
   return new Set(list);
 }
-export function createHttp(service = fromEnv()) {
+export function createHttp(service = fromEnv(), { devnet } = {}) {
+  const mcp = createMcpHandler(service);
+  const proof = devnet ?? createDevnet({ verifyReceipt: token => service.verifyReceipt(token) });
   const server = createServer(async (req, res) => {
-    function send(status, data, type = 'application/json; charset=utf-8') {
-      res.writeHead(status, { ...headers, 'Content-Type': type });
+    const url = new URL(req.url, 'http://127.0.0.1');
+    const isMcp = url.pathname === '/mcp';
+    function send(status, data, type = 'application/json; charset=utf-8', extra = {}) {
+      res.writeHead(status, { ...headers, ...(isMcp ? mcpCors : {}), 'Content-Type': type, ...extra });
       res.end(type.startsWith('application/json') ? JSON.stringify(data) : data);
     }
     const authority = (req.headers.host ?? '').toLowerCase();
     const local = /^(127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(authority);
     const hosted = !local && publicHosts().has(authority);
     const expectedOrigin = (hosted ? 'https://' : 'http://') + authority;
-    if ((!local && !hosted) || (req.headers.origin && req.headers.origin !== expectedOrigin)) {
+    if ((!local && !hosted) || (!isMcp && req.headers.origin && req.headers.origin !== expectedOrigin)) {
       return send(403, { error: 'Same-origin requests to an allowed host only.' });
     }
-    const url = new URL(req.url, 'http://127.0.0.1');
+    const jsonBody = async limit => {
+      if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] ?? '')) return { status: 415, error: 'Use Content-Type: application/json.' };
+      if (Number(req.headers['content-length'] ?? 0) > limit) return { status: 413, error: 'Request too large.' };
+      const data = await readJson(req, limit);
+      return data === null ? { status: 400, error: 'Send valid JSON (max ' + Math.round(limit / 1024) + ' KiB).' } : { data };
+    };
     try {
+      if (isMcp) {
+        if (req.method === 'OPTIONS') return send(204, '', 'text/plain; charset=utf-8');
+        if (req.method === 'GET') {
+          return send(405, {
+            error: 'This MCP endpoint is stateless JSON-RPC over HTTP POST (no SSE stream).',
+            server: SERVER_INFO, transport: 'streamable-http (JSON responses)', tools: TOOLS.map(t => t.name),
+            example: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'check_token', arguments: { mint: LIVE_ALLOWLIST[0].mint, policy: 'normal' } } }
+          }, 'application/json; charset=utf-8', { Allow: 'POST, OPTIONS' });
+        }
+        if (req.method !== 'POST') return send(405, { error: 'Use POST.' }, 'application/json; charset=utf-8', { Allow: 'POST, OPTIONS' });
+        const body = await jsonBody(65_536);
+        if (body.error) return send(body.status, { jsonrpc: '2.0', id: null, error: { code: body.status === 400 ? -32700 : -32600, message: body.error } });
+        const batch = Array.isArray(body.data);
+        if (batch && (body.data.length === 0 || body.data.length > 10)) return send(400, { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Batch must hold 1-10 messages.' } });
+        const results = (await Promise.all((batch ? body.data : [body.data]).map(m => mcp(m)))).filter(Boolean);
+        if (!results.length) return send(202, '', 'text/plain; charset=utf-8');
+        return send(200, batch ? results : results[0]);
+      }
       if (req.method === 'GET') {
         if (files.has(url.pathname)) {
           const [name, type] = files.get(url.pathname);
@@ -63,24 +100,39 @@ export function createHttp(service = fromEnv()) {
             coingeckoBaseUrl: service.mode === 'live'
               ? (process.env.COINGECKO_BASE_URL || DEFAULT_COINGECKO_BASE_URL).replace(/\/$/, '')
               : null,
-            hasCoinGeckoKey: service.mode === 'live' ? Boolean(process.env.COINGECKO_API_KEY) : false
+            hasCoinGeckoKey: service.mode === 'live' ? Boolean(process.env.COINGECKO_API_KEY) : false,
+            mcpEndpoint: '/mcp', receipts: 'stateless HMAC-SHA256 tokens', devnetProof: 'unlocked only by an allow receipt'
           });
         }
-        const matches = /^\/v1\/receipts\/([a-f0-9-]{36})$/.exec(url.pathname);
-        if (matches) {
-          const result = await service.call('get_receipt', { id: matches[1] });
-          return url.searchParams.get('format') === 'md' ? send(200, result.markdown, 'text/markdown; charset=utf-8') : send(200, result.receipt);
+        const match = /^\/v1\/receipts\/([^/]+)$/.exec(url.pathname);
+        if (match) {
+          const ref = decodeURIComponent(match[1]);
+          const input = RECEIPT_TOKEN_PATTERN.test(ref) ? { token: ref } : /^[a-f0-9-]{36}$/.test(ref) ? { id: ref } : null;
+          if (!input) return send(404, { error: 'Unknown receipt reference.' });
+          const result = await service.call('get_receipt', input);
+          return url.searchParams.get('format') === 'md'
+            ? send(200, result.markdown, 'text/markdown; charset=utf-8')
+            : send(200, { ...result.receipt, verification: result.verification });
         }
       }
       if (req.method === 'POST' && routes.has(url.pathname)) {
-        if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] ?? '')) {
-          return send(415, { error: 'Use Content-Type: application/json.' });
+        const body = await jsonBody(8192);
+        if (body.error) return send(body.status, { error: body.error });
+        if (!body.data || typeof body.data !== 'object' || Array.isArray(body.data)) return send(400, { error: 'Send a valid JSON object (max 8 KiB).' });
+        return send(200, await service.call(routes.get(url.pathname), body.data));
+      }
+      if (req.method === 'POST' && (url.pathname === '/v1/devnet/prepare' || url.pathname === '/v1/devnet/submit' || url.pathname === '/v1/devnet/verify_message')) {
+        const body = await jsonBody(32_768);
+        if (body.error) return send(body.status, { error: body.error });
+        const d = body.data ?? {};
+        try {
+          if (url.pathname === '/v1/devnet/prepare') return send(200, await proof.prepare(d));
+          if (url.pathname === '/v1/devnet/submit') return send(200, await proof.submit(d));
+          return send(200, await proof.verifyMessage(d));
+        } catch (err) {
+          if (err instanceof GateLockedError) return send(403, { error: err.message, locked: true });
+          return send(err?.rpc ? 502 : 400, { error: String(err?.message ?? 'Devnet proof failed.').slice(0, 300) });
         }
-        const n = Number(req.headers['content-length'] ?? 0);
-        if (n > 8192) return send(413, { error: 'Request too large.' });
-        const data = await readJson(req);
-        if (!data) return send(400, { error: 'Send a valid JSON object (max 8 KiB).' });
-        return send(200, await service.call(routes.get(url.pathname), data));
       }
       return send(404, { error: 'Not found.' });
     } catch (err) {
@@ -88,8 +140,8 @@ export function createHttp(service = fromEnv()) {
       return send(500, { error: 'Unable to evaluate. Do not proceed.' });
     }
   });
-  server.requestTimeout = 10_000;
-  server.headersTimeout = 10_000;
+  server.requestTimeout = 15_000;
+  server.headersTimeout = 15_000;
   return server;
 }
 

@@ -29,5 +29,23 @@ export async function check(action, data, signal) {
   })).json();
 }
 export async function markdown(receipt) {
-  return (await request('./v1/receipts/' + encodeURIComponent(receipt.id) + '?format=md')).text();
+  return (await request('./v1/receipts/' + encodeURIComponent(receipt.receiptToken || receipt.id) + '?format=md')).text();
+}
+export async function post(path, data) {
+  return (await request(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) })).json();
+}
+let rpcId = 0;
+/** JSON-RPC call to the hosted MCP endpoint, the same way an external agent would. */
+export async function mcp(method, params) {
+  const reply = await (await request('./mcp', {
+    method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method, params })
+  })).json();
+  if (reply.error) throw new CheckError(reply.error.message, false);
+  return reply.result;
+}
+export async function mcpTool(name, args) {
+  const result = await mcp('tools/call', { name, arguments: args });
+  if (result.isError) throw new CheckError(result.content?.[0]?.text || 'Tool call failed.', false);
+  return result.structuredContent;
 }

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="A read-only evidence gate for proposed Solana agent actions.">
   <title>Mint Sentinel | Solana Policy Workbench</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./styles.css">
   <script src="./app.js" type="module"></script>
 </head>
@@ -12,7 +13,7 @@
   <a class="skip" href="#workbench">Skip to policy workbench</a>
   <header class="masthead"><div class="shell mast-layout">
     <a class="brand" href="#top" aria-label="Mint Sentinel home"><span class="mark" aria-hidden="true">◈</span> Mint Sentinel</a>
-    <nav aria-label="On this page"><a href="#workbench">Workbench</a><a href="#method">Method</a></nav>
+    <nav aria-label="On this page"><a href="#workbench">Workbench</a><a href="#agent">Agent demo</a><a href="#mcp">Hosted MCP</a><a href="#method">Method</a></nav>
     <span class="caps mode" id="environment"><span class="mode-dot" aria-hidden="true"></span><span id="environment-text">Checking mode</span></span>
   </div></header>
   <main class="shell" id="top">
@@ -20,8 +21,9 @@
       <div class="hero-copy">
         <p class="caps tag"><span aria-hidden="true">◈</span> Agent preflight / Solana</p>
         <h1 id="title">Evidence<br>before execution<span>.</span></h1>
-        <p>Screen a mint or proposed swap. Get a policy decision with the facts behind it. No signing, submission, or funds movement.</p>
-        <a class="hero-action" href="#workbench">Open the workbench <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m4 4 8 8m0-6v6H6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        <p>Screen a mint or proposed swap before an AI agent signs. Mint Sentinel re-checks the quote itself against live CoinGecko prices and a Jupiter route, then returns a signed allow / warn / block receipt.</p>
+        <div class="hero-actions"><button class="hero-button" id="agent-demo-hero" type="button">Run autonomous agent demo <span aria-hidden="true">→</span></button>
+        <a class="hero-action" href="#workbench">Open the workbench <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m4 4 8 8m0-6v6H6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a></div>
       </div>
       <figure class="gate-art" aria-label="Three checks: authorities, market evidence, and price gap flow into a policy decision.">
         <svg aria-hidden="true" viewBox="0 0 440 246" fill="none">
@@ -63,9 +65,9 @@
               <div class="field"><label for="mintOut">Output mint address</label><input id="mintOut" name="mintOut" placeholder="Paste the output mint" maxlength="44" autocomplete="off" spellcheck="false"></div>
               <div class="form-pair">
                 <div class="field"><label for="amount">Input amount</label><input id="amount" name="amount" aria-describedby="amount-help" inputmode="numeric" maxlength="20" autocomplete="off"></div>
-                <div class="field"><label for="outAmount">Quoted output</label><input id="outAmount" name="outAmount" aria-describedby="amount-help" inputmode="numeric" maxlength="20" autocomplete="off"></div>
+                <div class="field"><label for="outAmount">Quoted output (optional)</label><input id="outAmount" name="outAmount" aria-describedby="amount-help" inputmode="numeric" maxlength="20" autocomplete="off"></div>
               </div>
-              <p class="muted hint" id="amount-help">Use raw units: 1 token with 6 decimals is 1000000.</p>
+              <p class="muted hint" id="amount-help">Use raw units: 1 token with 6 decimals is 1000000. Leave the quoted output blank to have the server fetch a live Jupiter route; any quote you enter is re-checked, never trusted.</p>
             </div>
             <div class="field"><label for="policy">Policy preset</label><select id="policy" name="policy" aria-describedby="policy-help"><option value="strict">Strict · block risk signals</option><option value="normal">Normal · flag risk signals</option></select><p class="muted hint" id="policy-help">Both presets block if required evidence is missing.</p></div>
             <div class="form-actions"><button type="submit" class="primary" id="submit"><span id="submit-text">Run check</span><span aria-hidden="true">→</span></button><button type="reset" class="secondary" id="reset">Reset</button></div>
@@ -83,24 +85,49 @@
           <div id="receipt" hidden>
             <p class="muted notice" id="notice"></p>
             <section class="reason-block" id="reason-block" aria-labelledby="reason-title" hidden><h4 id="reason-title">What affected this result</h4><ul id="reasons" class="reasons"></ul></section>
-            <p id="quote" class="quote" hidden></p>
+            <div id="quote" class="quote" hidden></div>
             <div id="evidence"></div>
             <p class="attribution" id="receipt-attribution" hidden>Data by CoinGecko API</p>
             <div class="downloads">
               <p class="caps">Export receipt</p>
-              <div class="row"><button id="copy" class="secondary" type="button">Copy JSON</button><button id="json" class="secondary" type="button">Download JSON</button><button id="md" class="secondary" type="button">Download Markdown</button></div>
+              <div class="row"><button id="copy" class="secondary" type="button">Copy JSON</button><button id="json" class="secondary" type="button">Download JSON</button><button id="md" class="secondary" type="button">Download Markdown</button><a id="permalink" class="secondary link-button" href="#" target="_blank" rel="noopener">Open signed receipt</a></div>
+              <p class="muted hint">Receipts are stateless HMAC-SHA256 tokens, so the permalink verifies on any server instance.</p>
               <p id="export-status" role="status" class="export-status"></p>
             </div>
+            <section class="exec-gate" id="exec-gate" data-state="locked" aria-labelledby="gate-title">
+              <div class="gate-head"><span class="caps gate-badge" id="gate-badge">Locked</span><h4 id="gate-title">Execution gate · Solana Devnet proof</h4></div>
+              <p id="gate-status" class="muted">Only an ALLOW decision unlocks the Devnet proof. WARN and BLOCK keep it locked.</p>
+              <div class="row"><button id="wallet-sign" class="primary" type="button" disabled>Connect Solana wallet &amp; sign Devnet proof</button></div>
+              <p id="wallet-status" role="status" class="export-status"></p>
+            </section>
           </div>
         </section>
       </div>
     </section>
+    <section id="agent" class="agent" aria-labelledby="agent-title">
+      <header class="section-head">
+        <div><p class="caps muted">02 / Autonomous agent</p><h2 id="agent-title">Watch an agent get gated</h2></div>
+        <button class="primary" id="agent-demo" type="button"><span id="agent-demo-text">Run autonomous agent demo</span><span aria-hidden="true">→</span></button>
+      </header>
+      <div class="panel">
+        <p class="muted agent-lede" id="agent-lede">A scripted agent talks to the hosted MCP endpoint exactly like an external AI agent would: intent → check_token → gate_swap (server re-values the quote) → a tampered quote → CoinGecko-cited receipt → execution gate.</p>
+        <ol class="agent-steps" id="agent-steps"></ol>
+      </div>
+    </section>
+    <section id="mcp" class="mcp" aria-labelledby="mcp-title">
+      <header class="section-head"><div><p class="caps muted">03 / Hosted MCP</p><h2 id="mcp-title">Point any agent here</h2></div></header>
+      <div class="panel mcp-panel">
+        <p>Stateless MCP over HTTP (JSON-RPC 2.0): <code id="mcp-url">/mcp</code>. Supports <code>initialize</code>, <code>tools/list</code> and <code>tools/call</code> for <code>check_token</code>, <code>gate_swap</code> and <code>get_receipt</code>. No local install and no API key on the client.</p>
+        <pre class="code" id="mcp-example">curl -s https://mint-sentinel.vercel.app/mcp -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"check_token","arguments":{"mint":"DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263","policy":"normal"}}}'</pre>
+      </div>
+    </section>
     <section id="method" class="method" aria-labelledby="method-title">
-      <header class="section-head"><div><p class="caps muted">02 / Method</p><h2 id="method-title">How the gate decides</h2></div></header>
+      <header class="section-head"><div><p class="caps muted">04 / Method</p><h2 id="method-title">How the gate decides</h2></div></header>
       <div class="method-grid">
         <article><p class="caps method-id">01 / Source</p><h3>Check the evidence</h3><p>Review mint and freeze authority, observed liquidity, holder concentration, and the reference price.</p></article>
         <article><p class="caps method-id">02 / Apply</p><h3>Use your policy</h3><p>Strict blocks risk signals that normal flags. Missing or conflicting required evidence stops either check.</p></article>
-        <article><p class="caps method-id">03 / Record</p><h3>Keep the receipt</h3><p>Export the decision and its sources. An allow result is not permission to execute a transaction.</p></article>
+        <article><p class="caps method-id">03 / Verify the quote</p><h3>Never trust the caller</h3><p>Swap outputs are re-valued server-side from CoinGecko prices and a live Jupiter route. Deviations beyond policy warn or block.</p></article>
+        <article><p class="caps method-id">04 / Record</p><h3>Keep the receipt</h3><p>Every decision is a signed, stateless receipt citing each source. An allow is not permission to execute a transaction.</p></article>
       </div>
     </section>
     <footer class="foot"><span>Mint Sentinel · read-only</span><span id="foot-mode">Data by CoinGecko API</span><span id="source-revision" hidden></span></footer>

@@ -1,43 +1,26 @@
-# ≤3 min demo script (fail-closed, no CoinGecko key)
+# ≤3 min demo script (live)
 
-Judge path uses **fixture** mode. Do not invent live prices or live allow/warn.
-
-## Prep
-
-```sh
-npm test
-npm start          # http://127.0.0.1:4202
-# second terminal optional:
-npm run demo
-```
+Everything runs on https://mint-sentinel.vercel.app with live CoinGecko, Jupiter and Solana RPC data. Do not invent prices or outcomes; read what the receipt shows.
 
 ## Storyboard
 
 | Time | On camera |
 |---|---|
-| 0:00–0:20 | Agents get rekt by long-tail mints; Mint Sentinel is a **pre-execution** evidence gate, not the executor. |
-| 0:20–0:55 | MCP (`npm run demo`) or console **Risky mint** + strict → **BLOCK**. Expand a metric; show reasons (authority, thin pool, etc.). |
-| 0:55–1:35 | **Swap quote** → **ALLOW**; export Markdown/JSON receipt; note `executionAuthorized: false`. |
-| 1:35–2:10 | Optional honesty beat: `npm run smoke:live` without key → **block** (“credentials are not configured”). Fail closed, no fixture fallback. |
-| 2:10–2:45 | Footer + receipt line: **Data by CoinGecko API**. Live path uses CG Token Info / holders / pools / price + Solana RPC corroboration when keyed. |
-| 2:45–3:00 | Close on grounded decisions; Analyst key unlocks live allow/warn later. |
+| 0:00–0:20 | Agents sign swaps on long-tail mints with no gate. Mint Sentinel sits **before** the signature, as a hosted MCP server any agent can call. |
+| 0:20–1:10 | Click **Run autonomous agent demo**: intent → `initialize`/`tools/list` → `check_token` BONK → `gate_swap` (server fetches a Jupiter route and values it with CoinGecko) → tampered quote **BLOCK** → receipt → execution gate. |
+| 1:10–1:45 | Receipt panel: independent CoinGecko valuation vs the route, per-field sources (expand **Show source**), **Data by CoinGecko API**. Open the signed permalink: stateless HMAC receipt. |
+| 1:45–2:15 | Workbench: USDC under **strict** → BLOCK (active mint + freeze authority); execution gate stays locked. Switch to **normal** → WARN: same evidence, different policy. |
+| 2:15–2:45 | On an ALLOW receipt, **Connect Solana wallet & sign Devnet proof** (wallet on Devnet, funded from faucet.solana.com) → Explorer link to the memo. |
+| 2:45–3:00 | Terminal: `curl https://mint-sentinel.vercel.app/mcp` `tools/list`. Close: grounded, signed, fail-closed decisions for any agent. |
 
 ## Exact requests
 
 ```sh
-# Fixture block (with server running)
-curl -sS http://127.0.0.1:4202/v1/check_token \
-  -H 'Content-Type: application/json' \
-  -d '{"mint":"11111111111111111111111111111113","policy":"strict"}'
+curl -s https://mint-sentinel.vercel.app/mcp -H 'content-type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 
-# Fail-closed live without key
-npm run smoke:live
+curl -s https://mint-sentinel.vercel.app/v1/gate_swap -H 'content-type: application/json' \
+  -d '{"mintIn":"So11111111111111111111111111111111111111112","mintOut":"DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263","amount":"50000000","policy":"normal"}'
 ```
 
-## After Analyst key (out of this video if unbound)
-
-```sh
-GATE_MODE=live node --env-file=.env scripts/smoke-live.mjs
-```
-
-Observe (do not invent): USDC strict → block; USDC normal → warn; BONK normal → allow when evidence is complete and fresh.
+Local (no key): `npm start` runs the same UI and agent demo on labeled synthetic fixtures; `npm run demo` runs the stdio MCP.
