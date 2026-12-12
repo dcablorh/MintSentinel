@@ -46,6 +46,9 @@ h4{font-size:1rem;line-height:1.25;font-weight:760}
 .primary,.secondary,.example{display:inline-flex;align-items:center;justify-content:center;min-height:44px;max-width:100%;padding:.52rem .93rem;border-radius:999px;border:1px solid var(--cobalt);font:670 .86rem/1.25 Inter,system-ui,sans-serif;cursor:pointer;transition:background 140ms var(--ease),color 140ms var(--ease),border-color 140ms var(--ease);text-decoration:none}
 .primary{background:var(--cobalt);color:white}
 .primary:hover:not(:disabled):not([aria-disabled=true]){background:#001e70;color:white}
+.hero .primary{background:transparent;color:var(--ink);border-color:var(--ink)}
+.hero .primary:hover:not(:disabled):not([aria-disabled=true]){background:transparent;color:var(--ink);text-decoration:underline}
+.hero .primary:focus-visible{outline-color:var(--ink)}
 .secondary,.example{background:var(--paper);color:var(--cobalt)}
 .secondary:hover:not(:disabled):not([aria-disabled=true]),.example:hover{background:var(--wash)}
 .example{min-height:40px;padding-inline:.54rem;border-color:transparent;text-decoration:underline;text-underline-offset:.19em;font-size:.8rem;border-radius:5px}
