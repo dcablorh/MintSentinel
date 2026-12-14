@@ -1,8 +1,12 @@
 # Gateprint
 
-**Submission description:** Give a Solana agent a policy check before it asks anyone to sign. Gateprint independently rechecks proposed swaps and returns a signed receipt with the evidence behind its decision.
+**Pitch:** A policy gate a Solana AI agent calls before it asks anyone to sign: Gateprint re-prices the proposed swap itself with CoinGecko and Jupiter, and returns allow, warn or block with a signed, source-cited receipt.
 
-**Track:** [AI Agents](https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data/)
+**Track:** [AI Agents](https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data/) · **Live:** https://mint-sentinel.vercel.app · **MCP:** `POST https://mint-sentinel.vercel.app/mcp` · Data by CoinGecko API
+
+## Problem
+
+An agent can present a plausible swap quote without proving where it came from, and a user approving the signing prompt cannot tell a fair route from a tampered one or a token with an active freeze authority. Gateprint sits between the agent and the wallet: it never trusts the agent's number, rechecks the token and the quote against independent sources, and gives the operator a receipt they can audit later.
 
 ## 60-second judge tour (no clone, no key)
 
@@ -57,43 +61,44 @@ DEVNET_KEYPAIR=/path/to/devnet-keypair.json node scripts/external-agent.mjs   # 
 
 ### Abuse limits on the public gate
 
-`POST /mcp` tool calls and `POST /v1/check_token` / `/v1/gate_swap` are rate limited per client (default 60 checks per minute, `RATE_LIMIT_PER_MIN`), with `RateLimit-*` headers and HTTP 429 plus `Retry-After` when exceeded. `initialize` and `tools/list` are free. CoinGecko and Solana evidence for a mint is cached for 30 s, so an agent retrying the same mint does not spend CoinGecko quota on every call. Both are per serverless instance (best effort, no shared store).
+`POST /mcp` tool calls and `POST /v1/check_token` / `/v1/gate_swap` are rate limited per client (default 60 checks per minute, `RATE_LIMIT_PER_MIN`), with `RateLimit-*` headers and HTTP 429 plus `Retry-After` when exceeded. The 429 path is covered by the test suite; the headers were checked on the live MCP. `initialize` and `tools/list` are free. CoinGecko and Solana evidence for a mint is cached for 30 s, so an agent retrying the same mint does not spend CoinGecko quota on every call. Both are per serverless instance (best effort, no shared store).
 
-## Why this matters
+## How CoinGecko data drives it
 
-An agent can show a plausible swap quote without proving where it came from. A team building a wallet assistant or treasury bot can call Gateprint to compare the proposed output against independent pricing and a Jupiter route. The application receives a result it can enforce before opening a signing prompt.
+CoinGecko calls are server-side in [`src/research.mjs`](src/research.mjs) (`load()`), cached 30 s per mint; the decision logic is in [`src/service.mjs`](src/service.mjs).
 
-| What the judge can check | How to verify |
+| Endpoint | Used for | Code |
+|---|---|---|
+| `/onchain/networks/solana/tokens/{mint}/info` | Mint and freeze authority, decimals (cross-checked against Solana `getAccountInfo` in `src/solana-rpc.mjs`) | `src/research.mjs` |
+| `/onchain/networks/solana/tokens/{mint}/top_holders?holders=10` | Top-10 holder share | `src/research.mjs` |
+| `/onchain/networks/solana/tokens/{mint}/pools` | Largest pool reserve and pool age | `src/research.mjs` |
+| `/onchain/simple/networks/solana/token_price/{mint}?include_last_trade_timestamp=true` | USD price for the independent swap valuation | `src/research.mjs` → `src/service.mjs` |
+| `/onchain/networks/solana/tokens/{mint}/trades` | Last trade time, so stale prices fail closed | `src/research.mjs` |
+
+The Jupiter route check (`lite-api.jup.ag/swap/v1/quote`) is in [`src/jupiter.mjs`](src/jupiter.mjs).
+
+## Evidence
+
+| Item | Result |
 |---|---|
-| Evidence before approval | Pick a live mint such as JUP, JitoSOL or PYUSD, or paste a mint. Compare the receipt with the selected policy. |
-| The agent cannot make its own quote authoritative | Run the MCP walkthrough. Compare the server-valued proposal with the deliberately worsened quote. A quote that cannot be independently priced stays blocked or unavailable. |
-| The decision travels with its sources | Open the signed receipt in a second tab and download Markdown. Check the verdict, reasons, sources and timestamps. |
+| Tests | `npm test`: 26/26 passing (quote verification, policies, receipt signatures, MCP, rate limit, Devnet gate) |
+| Devnet | 7 finalized ALLOW-gated memo transactions (listed above); BLOCK/WARN receipts get HTTP 403 from `/v1/devnet/prepare` |
+| External agent | [Run log](docs/agent-run-2026-12-14.md): 2 ALLOWs executed, 1 tampered quote refused |
+| Rate limit | Unit-tested (429 + `Retry-After` after the limit); `RateLimit-Limit/Remaining/Reset` headers checked on the live MCP |
+| Screenshots | [Landing](docs/screenshots/gateprint-01-landing.png) · [Strict BLOCK receipt](docs/screenshots/gateprint-02-receipt.png) · [Agent walkthrough](docs/screenshots/gateprint-03-agent-walkthrough.png) |
 
-**If the demo is unavailable:** Use the [walkthrough](docs/demo.md) and [archived evidence](docs/screenshots/README.md). Run `npm test` for quote verification, receipt signatures, MCP and Devnet gate checks. The review starts in the [policy service](src/service.mjs), [provider adapter](src/research.mjs) and [Devnet proof code](src/devnet.mjs).
+## Built since December 1
 
-### Live browser evidence
+Independent quote verification against Jupiter and CoinGecko, the hosted MCP and REST gate, signed stateless receipts, the ALLOW-gated Devnet memo proof, the standalone external agent, and per-client rate limits.
 
-These captures show the hosted app with live data at the time of testing. Market values can change.
+## Limitations
 
-[Landing page](docs/screenshots/judge-landing.jpg) · [Live receipt](docs/screenshots/judge-live-receipt.jpg)
+- An ALLOW means the evidence fell inside the selected policy. It is not a safety guarantee or permission to move funds.
+- Rate limits and the evidence cache are per serverless instance, with no shared store.
+- The Devnet proof anchors a receipt reference with SPL Memo; it does not execute the swap.
+- Tokens CoinGecko cannot price, or with conflicting authority data, are blocked or marked unavailable rather than estimated.
 
-### How CoinGecko API is used
-
-CoinGecko market and token data drive liquidity, concentration and independent valuation.
-
-### How Solana is used
-
-Solana RPC checks mint and freeze authorities. Jupiter supplies the live route. Gateprint exposes its checks through MCP and REST. Its receipt uses an off-chain HMAC signature. An optional Devnet wallet proof is separate and requires an ALLOW receipt and the wallet owner's signature.
-
-**Deployed program used by the project:** SPL Memo on Solana Devnet, `MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`. The optional proof uses this existing program to carry a receipt reference. Gateprint owns the off-chain policy code. [Devnet Explorer](https://explorer.solana.com/address/MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr?cluster=devnet)
-
-### Built during the December 1–15 window
-
-Independent quote verification against Jupiter and CoinGecko, a hosted MCP walkthrough, signed stateless receipts and the optional ALLOW-gated Devnet proof.
-
-**Judging focus:** Run the repeatable MCP sequence. Show the independent quote, why an altered quote is blocked and what remains unavailable when evidence is missing.
-
-**Pitch:** “A Solana agent should be able to explain a swap before it asks for a signature. Gateprint verifies the quote independently and gives the operator a receipt they can audit.”
+## Reference
 
 Gateprint is the working name of this redesigned MintSentinel interface. The repository, established API/MCP names and earlier hosted deployment are unchanged. No trademark clearance is claimed.
 
