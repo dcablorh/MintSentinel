@@ -245,10 +245,18 @@ async function agentDemo() {
     return;
   }
   const live = config.mode === 'live';
-  const allow = (config && config.liveAllowlist) || [];
-  const sym = s => (allow.find(x => x.symbol === s) || {}).mint;
+  const allow = config.liveAllowlist ?? [];
+  const input = allow.find(({ symbol }) => symbol === 'WSOL');
+  const output = allow.find(({ mint }) => mint === $('agent-token').value);
+  if (live && (!input || !output || input.mint === output.mint)) {
+    step('Agent intent').fail('Select an output token for the live walkthrough.');
+    agentRunning = false;
+    $('agent-demo').removeAttribute('aria-disabled');
+    $('agent-demo-text').textContent = 'Run agent walkthrough';
+    return;
+  }
   const plan = live
-    ? { label: 'Swap 0.05 SOL for BONK', mintIn: sym('WSOL'), mintOut: sym('BONK'), amount: '50000000', policy: 'normal', outName: 'BONK' }
+    ? { label: 'Swap 0.05 SOL for ' + output.symbol, mintIn: input.mint, mintOut: output.mint, amount: '50000000', policy: 'normal', outName: output.symbol }
     : { label: 'Swap 100 Reference tokens for the Liquid example (synthetic)', mintIn: config.fixture.reference, mintOut: config.fixture.liquid, amount: '100000000', quote: '9970000', policy: 'strict', outName: 'Liquid example' };
   const steps = [
     step('Agent intent'), step('Connect to hosted MCP'), step('check_token · output mint'),
@@ -354,6 +362,24 @@ try {
     const pin = $('source-revision');
     pin.textContent = 'Policy source ' + config.policySourceRevision;
     pin.hidden = false;
+  }
+  const liveTokens = config.liveAllowlist ?? [];
+  if (config.mode === 'live' && liveTokens.length) {
+    for (const { mint, symbol } of liveTokens) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'example';
+      button.textContent = symbol;
+      button.addEventListener('click', () => {
+        $('mint').value = mint;
+        discardPrevious('Mint loaded. Run a policy check when ready.');
+        $('mint').focus();
+      });
+      $('live-mint-options').append(button);
+      if (symbol !== 'WSOL') $('agent-token').add(new Option(symbol, mint));
+    }
+    $('live-mints').hidden = false;
+    $('agent-token-field').hidden = !$('agent-token').options.length;
   }
   const examples = config.fixture;
   if (examples) {

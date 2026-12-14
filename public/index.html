@@ -24,24 +24,22 @@
   <main id="top">
     <section class="hero" aria-labelledby="title"><div class="shell hero-layout">
       <div class="hero-copy">
-        <p class="hero-kicker">Solana policy check</p>
-        <h1 id="title"><span>Check the token.</span> <span>Keep the evidence.</span></h1>
-        <p class="hero-lede">Check a token or proposed swap against a policy. Keep a receipt with the decision and its sources.</p>
-        <a class="primary hero-action" href="#workbench">Check a token</a>
+        <h1 id="title">Check the swap before you sign.</h1>
+        <p class="hero-lede">Gateprint checks Solana tokens and proposed swaps against a policy and gives you a receipt with the evidence.</p>
+        <a class="hero-action" href="#method">Read the policy method <span aria-hidden="true">↓</span></a>
       </div>
-      <figure class="policy-frame">
-      <picture class="hero-art">
-        <source media="(max-width: 640px)" srcset="./brand/field-mobile.webp">
-        <img src="./brand/field.webp" alt="" width="1320" height="1000" fetchpriority="high">
-      </picture>
-      <div class="policy-sweep" aria-hidden="true"></div>
-      <figcaption>Token evidence <span aria-hidden="true">→</span> Decision receipt</figcaption>
-      </figure>
+      <aside class="review-path" aria-label="What a check covers">
+        <dl>
+          <div><dt>Token evidence</dt><dd>Mint controls, liquidity and market data</dd></div>
+          <div><dt>Swap evidence</dt><dd>Jupiter quote and minimum output</dd></div>
+          <div><dt>Decision</dt><dd>Allow, warn or block, with reasons</dd></div>
+        </dl>
+      </aside>
     </div></section>
     <section class="workbench shell" id="workbench" tabindex="-1" aria-labelledby="workbench-title">
       <header class="section-head workbench-head">
         <h2 id="workbench-title">Run a policy check</h2>
-        <p>Read only. A decision never authorizes a mainnet transaction.</p>
+        <p>Review sources, policy findings and the signed receipt.</p>
       </header>
       <div class="workspace">
         <section class="panel request" aria-labelledby="request-heading">
@@ -54,6 +52,10 @@
               <button class="example" id="quote-example" type="button">Swap quote</button>
               <button class="example" id="unavailable" type="button" hidden>Missing evidence</button>
             </div>
+          </div>
+          <div class="fixtures" id="live-mints" hidden>
+            <p class="muted">Live token shortcuts</p>
+            <div class="row" id="live-mint-options"></div>
           </div>
           <form id="gate">
             <div class="field"><label for="tool">What are you checking?</label><select id="tool" name="tool"><option value="check_token">One token</option><option value="gate_swap">A proposed swap quote</option></select></div>
@@ -113,6 +115,7 @@
       <section id="agent" class="agent" aria-labelledby="agent-title">
         <header class="section-head"><h2 id="agent-title">Agent walkthrough</h2></header>
         <p class="muted agent-lede" id="agent-lede">Follow a scripted token check, quote review and receipt through the same MCP tools an agent can call.</p>
+        <div class="field" id="agent-token-field" hidden><label for="agent-token">Walkthrough output token</label><select id="agent-token"></select></div>
         <button class="secondary" id="agent-demo" type="button"><span id="agent-demo-text">Run agent walkthrough</span></button>
         <ol class="agent-steps" id="agent-steps"></ol>
       </section>

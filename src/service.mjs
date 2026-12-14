@@ -112,8 +112,8 @@ export function createService({ mode = 'fixture', research, key, now = Date.now,
   }
   return { call, mode, verifyReceipt: token => signer.verify(token) };
 }
-export const fromEnv = () => createService({
-  mode: process.env.GATE_MODE || 'fixture',
+export const fromEnv = ({ mode = process.env.GATE_MODE || 'live' } = {}) => createService({
+  mode,
   key: process.env.COINGECKO_API_KEY,
   rpcUrl: process.env.SOLANA_RPC_URL,
   baseUrl: process.env.COINGECKO_BASE_URL,

@@ -1,5 +1,15 @@
 # ≤3 min demo script (live)
 
+## 60-second judging cut
+
+| Time | What to say and show |
+|---|---|
+| 0–10 seconds | An agent can propose a plausible Solana swap without proving that its quote is sound. |
+| 10–40 seconds | Run the live walkthrough with an output token. Point to the separately fetched route and the result for the deliberately worsened quote. |
+| 40–60 seconds | Open the signed receipt and show the decision, policy, and source timestamps. Show the wallet gate status without triggering a signature. |
+
+**If the live demo is down:** Use the captured live receipt and walk through the evidence. The repository tests the same quote comparison and receipt verification behavior.
+
 The existing MintSentinel release is at https://mint-sentinel.vercel.app. Verify its actual source mode before recording any live figures. The Gateprint review candidate was checked locally with explicitly labeled synthetic data, not live CoinGecko, Jupiter, or Solana RPC.
 
 ## Storyboard

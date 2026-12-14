@@ -5,6 +5,7 @@
  * fail-closed blocks are asserted. With a key, runs allowlist cases and records
  * observed decisions (which may still be block if upstream evidence is incomplete).
  */
+import { fileURLToPath } from 'node:url';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { createService } from '../src/service.mjs';
 import { LIVE_ALLOWLIST, DEFAULT_COINGECKO_BASE_URL, resolveCoinGeckoBaseUrl } from '../src/research.mjs';
@@ -13,7 +14,7 @@ const key = process.env.COINGECKO_API_KEY || '';
 const mode = 'live';
 const baseUrl = resolveCoinGeckoBaseUrl(process.env.COINGECKO_BASE_URL || DEFAULT_COINGECKO_BASE_URL);
 const rpcUrl = process.env.SOLANA_RPC_URL;
-const outDir = process.env.SMOKE_LIVE_OUT || new URL('../artifacts/live-smoke', import.meta.url).pathname;
+const outDir = process.env.SMOKE_LIVE_OUT || fileURLToPath(new URL('../artifacts/live-smoke', import.meta.url));
 const startedAt = new Date().toISOString();
 
 function summarize(receipt) {

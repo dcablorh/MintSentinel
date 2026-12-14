@@ -45,7 +45,10 @@ export const LIVE_ALLOWLIST = Object.freeze([
     symbol: 'USDT',
     role: 'warn-candidate',
     hint: 'Stablecoin with issuer authorities; treat like USDC for authority-driven warn/block once live evidence is complete.'
-  })
+  }),
+  Object.freeze({ mint: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN', symbol: 'JUP' }),
+  Object.freeze({ mint: 'J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn', symbol: 'JitoSOL' }),
+  Object.freeze({ mint: '2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo', symbol: 'PYUSD' }),
 ]);
 const fixedAt = '2026-12-10T00:00:00.000Z';
 const rows = {

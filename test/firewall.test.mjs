@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -374,7 +375,7 @@ test('smoke:live without a key exits 0 and records fail-closed block coverage on
       ...process.env,
       COINGECKO_API_KEY: '',
       GATE_MODE: 'live',
-      SMOKE_LIVE_OUT: new URL('../artifacts/live-smoke-test', import.meta.url).pathname
+      SMOKE_LIVE_OUT: fileURLToPath(new URL('../artifacts/live-smoke-test', import.meta.url))
     }
   });
   assert.equal(p.status, 0, p.stderr + p.stdout);

@@ -1,5 +1,45 @@
 # Gateprint
 
+**Submission description:** Give a Solana agent a policy check before it asks anyone to sign. Gateprint independently rechecks proposed swaps and returns a signed receipt with the evidence behind its decision.
+
+**Track:** [AI Agents](https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data/)
+
+## Why this matters
+
+An agent can show a plausible swap quote without proving where it came from. A team building a wallet assistant or treasury bot can call Gateprint to compare the proposed output against independent pricing and a Jupiter route. The application receives a result it can enforce before opening a signing prompt.
+
+| What the judge can check | How to verify |
+|---|---|
+| Evidence before approval | Pick a live mint such as JUP, JitoSOL or PYUSD, or paste a mint. Compare the receipt with the selected policy. |
+| The agent cannot make its own quote authoritative | Run the MCP walkthrough. Compare the server-valued proposal with the deliberately worsened quote. A quote that cannot be independently priced stays blocked or unavailable. |
+| The decision travels with its sources | Open the signed receipt in a second tab and download Markdown. Check the verdict, reasons, sources and timestamps. |
+
+**If the demo is unavailable:** Use the [walkthrough](docs/demo.md) and [archived evidence](docs/screenshots/README.md). Run `npm test` for quote verification, receipt signatures, MCP and Devnet gate checks. The review starts in the [policy service](src/service.mjs), [provider adapter](src/research.mjs) and [Devnet proof code](src/devnet.mjs).
+
+### Live browser evidence
+
+These captures show the hosted app with live data at the time of testing. Market values can change.
+
+[Landing page](docs/screenshots/judge-landing.jpg) · [Live receipt](docs/screenshots/judge-live-receipt.jpg)
+
+### How CoinGecko API is used
+
+CoinGecko market and token data drive liquidity, concentration and independent valuation.
+
+### How Solana is used
+
+Solana RPC checks mint and freeze authorities. Jupiter supplies the live route. Gateprint exposes its checks through MCP and REST. Its receipt uses an off-chain HMAC signature. An optional Devnet wallet proof is separate and requires an ALLOW receipt and the wallet owner's signature.
+
+**Deployed program used by the project:** SPL Memo on Solana Devnet, `MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`. The optional proof uses this existing program to carry a receipt reference. Gateprint owns the off-chain policy code. [Devnet Explorer](https://explorer.solana.com/address/MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr?cluster=devnet)
+
+### Built during the December 1–15 window
+
+Independent quote verification against Jupiter and CoinGecko, a hosted MCP walkthrough, signed stateless receipts and the optional ALLOW-gated Devnet proof.
+
+**Judging focus:** Run the repeatable MCP sequence. Show the independent quote, why an altered quote is blocked and what remains unavailable when evidence is missing.
+
+**Pitch:** “A Solana agent should be able to explain a swap before it asks for a signature. Gateprint verifies the quote independently and gives the operator a receipt they can audit.”
+
 Gateprint is the working name of this redesigned MintSentinel interface. The repository, established API/MCP names and earlier hosted deployment are unchanged. No trademark clearance is claimed.
 
 Pre-execution **agentic firewall** for the Long Tail **AI Agents** track. An AI agent (or a human) proposes a Solana mint or swap; Gateprint pulls live CoinGecko evidence, corroborates mint fields on Solana, **re-values the swap quote itself**, and returns **allow / warn / block** with an HMAC-signed, source-cited receipt. An allow means the evidence fell inside the selected policy; it is **not** authorization, a safety guarantee, or permission to move funds.
@@ -142,12 +182,12 @@ git clone https://github.com/dcablorh/MintSentinel.git
 cd MintSentinel
 npm test          # 25 tests
 npm run demo      # stdio MCP: synthetic block, then allow
-npm start         # Gateprint at http://127.0.0.1:4202 (synthetic fixture mode by default)
+npm start         # Gateprint at http://127.0.0.1:4202 (live mode by default)
 ```
 
 | Env (names only) | Default / notes |
 |---|---|
-| `GATE_MODE` | `fixture` (synthetic, no network) or `live` |
+| `GATE_MODE` | Local override. Defaults to `live`. Use `fixture` only for isolated testing. |
 | `COINGECKO_API_KEY` | server-only Analyst/Pro key. **Never** in the client, README examples or commits |
 | `COINGECKO_BASE_URL` | `https://pro-api.coingecko.com/api/v3` (allowlisted roots only) |
 | `RECEIPT_SIGNING_SECRET` | 32+ chars. Falls back to a one-way derivation of the server key, else per-process random |
