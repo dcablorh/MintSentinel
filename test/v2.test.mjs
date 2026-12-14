@@ -215,3 +215,15 @@ test('Devnet proof is strictly gated on ALLOW and verifies the wallet signature 
   const att = await (await postJson(base + '/v1/devnet/verify_message', { receiptToken: allowed.receiptToken, payer, signature: msgSig })).json();
   assert.equal(att.verified, true);
 });
+
+test('Public gate is rate limited per client on REST and MCP tool calls, with RateLimit headers', async t => {
+  const base = await serve(t, createService({ signingSecret: SECRET }), { rateLimit: { limit: 3 } });
+  for (let i = 0; i < 3; i++) assert.equal((await postJson(base + '/v1/check_token', { mint: liquid })).status, 200);
+  const blocked = await postJson(base + '/v1/check_token', { mint: liquid });
+  assert.equal(blocked.status, 429);
+  assert.ok(Number(blocked.headers.get('retry-after')) >= 1);
+  const mcpBlocked = await postJson(base + '/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'check_token', arguments: { mint: liquid } } });
+  assert.equal(mcpBlocked.status, 429);
+  // Discovery calls do not spend quota.
+  assert.equal((await postJson(base + '/mcp', { jsonrpc: '2.0', id: 2, method: 'tools/list' })).status, 200);
+});

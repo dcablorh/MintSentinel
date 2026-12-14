@@ -50,8 +50,29 @@ function publicHosts() {
     .filter(Boolean).join(',').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
   return new Set(list);
 }
-export function createHttp(service = fromEnv(), { devnet } = {}) {
+/** Per-client fixed-window limiter for the calls that spend upstream quota (best effort per serverless instance). */
+export function createRateLimiter({ limit = Number(process.env.RATE_LIMIT_PER_MIN) || 60, windowMs = 60_000, now = Date.now } = {}) {
+  const hits = new Map();
+  return function take(client, cost = 1) {
+    const t = now();
+    let w = hits.get(client);
+    if (!w || w.reset <= t) { w = { count: 0, reset: t + windowMs }; hits.delete(client); if (hits.size >= 5000) hits.delete(hits.keys().next().value); hits.set(client, w); }
+    w.count += cost;
+    return { ok: w.count <= limit, limit, remaining: Math.max(0, limit - w.count), resetSeconds: Math.max(1, Math.ceil((w.reset - t) / 1000)) };
+  };
+}
+const clientOf = req => String(req.headers['x-real-ip'] ?? req.headers['x-forwarded-for'] ?? req.socket?.remoteAddress ?? 'local').split(',')[0].trim();
+
+export function createHttp(service = fromEnv(), { devnet, rateLimit } = {}) {
   const mcp = createMcpHandler(service);
+  const limiter = createRateLimiter(rateLimit);
+  const limited = (send, cost) => {
+    const r = limiter(clientOf(send.req), cost);
+    const h = { 'RateLimit-Limit': String(r.limit), 'RateLimit-Remaining': String(r.remaining), 'RateLimit-Reset': String(r.resetSeconds) };
+    if (r.ok) return false;
+    send(429, { error: 'Rate limit: ' + r.limit + ' checks per minute per client. Retry in ' + r.resetSeconds + ' s.' }, 'application/json; charset=utf-8', { ...h, 'Retry-After': String(r.resetSeconds) });
+    return true;
+  };
   const proof = devnet ?? createDevnet({ verifyReceipt: token => service.verifyReceipt(token) });
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
@@ -60,6 +81,7 @@ export function createHttp(service = fromEnv(), { devnet } = {}) {
       res.writeHead(status, { ...headers, ...(isMcp ? mcpCors : {}), 'Content-Type': type, ...extra });
       res.end(type.startsWith('application/json') ? JSON.stringify(data) : data);
     }
+    send.req = req;
     const authority = (req.headers.host ?? '').toLowerCase();
     const local = /^(127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(authority);
     const hosted = !local && publicHosts().has(authority);
@@ -88,6 +110,8 @@ export function createHttp(service = fromEnv(), { devnet } = {}) {
         if (body.error) return send(body.status, { jsonrpc: '2.0', id: null, error: { code: body.status === 400 ? -32700 : -32600, message: body.error } });
         const batch = Array.isArray(body.data);
         if (batch && (body.data.length === 0 || body.data.length > 10)) return send(400, { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Batch must hold 1-10 messages.' } });
+        const toolCalls = (batch ? body.data : [body.data]).filter(m => m && m.method === 'tools/call').length;
+        if (toolCalls && limited(send, toolCalls)) return;
         const results = (await Promise.all((batch ? body.data : [body.data]).map(m => mcp(m)))).filter(Boolean);
         if (!results.length) return send(202, '', 'text/plain; charset=utf-8');
         return send(200, batch ? results : results[0]);
@@ -124,6 +148,7 @@ export function createHttp(service = fromEnv(), { devnet } = {}) {
         const body = await jsonBody(8192);
         if (body.error) return send(body.status, { error: body.error });
         if (!body.data || typeof body.data !== 'object' || Array.isArray(body.data)) return send(400, { error: 'Send a valid JSON object (max 8 KiB).' });
+        if (limited(send, 1)) return;
         return send(200, await service.call(routes.get(url.pathname), body.data));
       }
       if (req.method === 'POST' && (url.pathname === '/v1/devnet/prepare' || url.pathname === '/v1/devnet/submit' || url.pathname === '/v1/devnet/verify_message')) {

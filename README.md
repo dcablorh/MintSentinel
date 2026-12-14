@@ -36,6 +36,19 @@ All three were run against the live deployment on Dec 14, 2026 (20:10 GMT): step
 
 The memo program only carries the receipt reference. No funds moved, and a BLOCK or WARN receipt gets HTTP 403 from `/v1/devnet/prepare`.
 
+### An external agent acting on its own
+
+[`scripts/external-agent.mjs`](scripts/external-agent.mjs) is a separate MCP client, not part of the server. It plans three swaps, asks the hosted gate before each one, executes (anchors the receipt on Devnet) only on ALLOW and refuses the rest. The [unedited run log from Dec 14, 2026](docs/agent-run-2026-12-14.md) shows two ALLOWs that it executed ([tx 1](https://solscan.io/tx/5KkeRsVk2Nj2a68Ny4F5Y67HrNHbqyhx69XfBMSLyp4tcbE8RBmNEhMYZvd61bmHdGYGNqc3wPXRXbNSE8srJLrD?cluster=devnet), [tx 2](https://solscan.io/tx/5hRtm8rJhXQBAs1CV5FdDFGdkWmd1vaFRScsW5hpaD6MSavJnhxJHjddZeotFNjFtLN8iBeWtzSWSbMKUxjxiHQs?cluster=devnet)) and one BLOCK on a tampered quote that it refused.
+
+```sh
+node scripts/external-agent.mjs                                   # decisions only, no wallet needed
+DEVNET_KEYPAIR=/path/to/devnet-keypair.json node scripts/external-agent.mjs   # also anchors ALLOW receipts on Devnet
+```
+
+### Abuse limits on the public gate
+
+`POST /mcp` tool calls and `POST /v1/check_token` / `/v1/gate_swap` are rate limited per client (default 60 checks per minute, `RATE_LIMIT_PER_MIN`), with `RateLimit-*` headers and HTTP 429 plus `Retry-After` when exceeded. `initialize` and `tools/list` are free. CoinGecko and Solana evidence for a mint is cached for 30 s, so an agent retrying the same mint does not spend CoinGecko quota on every call. Both are per serverless instance (best effort, no shared store).
+
 ## Why this matters
 
 An agent can show a plausible swap quote without proving where it came from. A team building a wallet assistant or treasury bot can call Gateprint to compare the proposed output against independent pricing and a Jupiter route. The application receives a result it can enforce before opening a signing prompt.
@@ -214,7 +227,7 @@ Requires **Node.js 22+**. No npm packages.
 git clone https://github.com/dcablorh/MintSentinel.git
 cd MintSentinel
 cp .env.example .env   # add your own CoinGecko key for live mode (server-side only); npm start reads .env
-npm test          # 25 tests
+npm test          # 26 tests
 npm run demo      # stdio MCP: synthetic block, then allow
 npm start         # Gateprint at http://127.0.0.1:4202 (live mode by default)
 ```
