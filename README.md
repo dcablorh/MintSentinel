@@ -4,6 +4,38 @@
 
 **Track:** [AI Agents](https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data/)
 
+## 60-second judge tour (no clone, no key)
+
+Paste these into a terminal. Each call hits the hosted MCP at https://mint-sentinel.vercel.app/mcp.
+
+```sh
+MCP=https://mint-sentinel.vercel.app/mcp
+SOL=So11111111111111111111111111111111111111112; BONK=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263
+
+# 1. ALLOW: 0.05 SOL -> BONK. The server fetches its own Jupiter route and values it with CoinGecko prices.
+curl -s $MCP -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"gate_swap","arguments":{"mintIn":"'$SOL'","mintOut":"'$BONK'","amount":"50000000","policy":"normal"}}}'
+
+# 2. BLOCK: same swap, but the "agent" claims a quote that disagrees with CoinGecko and with the Jupiter route.
+#    Expect decision "block" with execution_gap, quote_route_mismatch and quote_deviation_severe.
+curl -s $MCP -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"gate_swap","arguments":{"mintIn":"'$SOL'","mintOut":"'$BONK'","amount":"50000000","policy":"normal","quote":{"outAmount":"1000"}}}}'
+
+# 3. Verify a receipt: copy "receiptToken" from either reply. Any instance re-checks the HMAC signature.
+curl -s $MCP -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_receipt","arguments":{"token":"PASTE_RECEIPT_TOKEN"}}}'
+```
+
+All three were run against the live deployment on Dec 14, 2026 (20:10 GMT): step 1 returned **allow** (route within about 0.6% of the CoinGecko valuation), step 2 returned **block** (`execution_gap`, `quote_deviation_severe`, `quote_route_mismatch`), and step 3 returned the verified receipt with its Markdown. Live market values change, so your numbers will differ.
+
+### On-chain proof: an ALLOW receipt anchored on Solana Devnet
+
+| | |
+|---|---|
+| Transaction (finalized) | [`2c3aCB…pp8Y` on Solscan (Devnet)](https://solscan.io/tx/2c3aCBrCkcg2ZFrVpBWVmQbmokpzrgdvAoiJ18AePjrmPMaD7S3XmokYPH147wsjyj3Q9iomHhtPjuFexZgypp8Y?cluster=devnet) |
+| Memo | `Mint Sentinel receipt 304926c7-852d-4e70-9006-c37a59da6982 decision=allow mode=live tool=check_token sha256=ae3ec0535ec2230dee874f99951ff76d` |
+| Receipt | Live `check_token` on BONK, normal policy, decision **ALLOW** (Dec 14, 2026) |
+| Signer | `2pmLm1pueGsSaL8C89AvZinmbA3Rc7T2P5twvZmCJQG7`, a fresh Devnet-only test wallet funded from a public devnet faucet. It signed the unsigned memo transaction that `POST /v1/devnet/prepare` built; `POST /v1/devnet/submit` verified the signature, payer, program and memo before relaying it. |
+
+The memo program only carries the receipt reference. No funds moved, and a BLOCK or WARN receipt gets HTTP 403 from `/v1/devnet/prepare`.
+
 ## Why this matters
 
 An agent can show a plausible swap quote without proving where it came from. A team building a wallet assistant or treasury bot can call Gateprint to compare the proposed output against independent pricing and a Jupiter route. The application receives a result it can enforce before opening a signing prompt.
@@ -101,6 +133,7 @@ The endpoint is stateless JSON-RPC over HTTP POST (batch of up to 10 supported; 
 | `gate_swap` same swap, caller quote 15% below the route | **BLOCK** | `quote_deviation_severe` (block), `execution_gap`, `quote_route_mismatch` |
 | `GET /v1/receipts/{token}` repeated across requests | 200, verified | Stateless HMAC receipt, no in-memory store |
 | `POST /v1/devnet/prepare` with a BLOCK receipt | 403 locked | Devnet proof only unlocks on ALLOW |
+| ALLOW receipt → prepare → sign → `/v1/devnet/submit` (Dec 14) | Landed, finalized | [Solscan Devnet tx](https://solscan.io/tx/2c3aCBrCkcg2ZFrVpBWVmQbmokpzrgdvAoiJ18AePjrmPMaD7S3XmokYPH147wsjyj3Q9iomHhtPjuFexZgypp8Y?cluster=devnet) |
 
 Live outcomes depend on current market data and are never fabricated. Missing data shows as **Unavailable** and fails closed.
 
@@ -180,6 +213,7 @@ Requires **Node.js 22+**. No npm packages.
 ```sh
 git clone https://github.com/dcablorh/MintSentinel.git
 cd MintSentinel
+cp .env.example .env   # add your own CoinGecko key for live mode (server-side only); npm start reads .env
 npm test          # 25 tests
 npm run demo      # stdio MCP: synthetic block, then allow
 npm start         # Gateprint at http://127.0.0.1:4202 (live mode by default)

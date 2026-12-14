@@ -5,7 +5,7 @@
   "type": "module",
   "engines": { "node": ">=22" },
   "scripts": {
-    "start": "node src/http.mjs",
+    "start": "node --env-file-if-exists=.env src/http.mjs",
     "mcp": "node src/mcp.mjs",
     "test": "node --test",
     "demo": "node scripts-demo.mjs",
