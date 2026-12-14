@@ -34,6 +34,16 @@ All three were run against the live deployment on Dec 14, 2026 (20:10 GMT): step
 | Receipt | Live `check_token` on BONK, normal policy, decision **ALLOW** (Dec 14, 2026) |
 | Signer | `2pmLm1pueGsSaL8C89AvZinmbA3Rc7T2P5twvZmCJQG7`, a fresh Devnet-only test wallet funded from a public devnet faucet. It signed the unsigned memo transaction that `POST /v1/devnet/prepare` built; `POST /v1/devnet/submit` verified the signature, payer, program and memo before relaying it. |
 
+All 7 ALLOW-receipt memos landed during testing on Dec 14, 2026 (all finalized; one from the manual run above, six from the external agent below):
+
+1. [`2c3aCB…pp8Y`](https://solscan.io/tx/2c3aCBrCkcg2ZFrVpBWVmQbmokpzrgdvAoiJ18AePjrmPMaD7S3XmokYPH147wsjyj3Q9iomHhtPjuFexZgypp8Y?cluster=devnet)
+2. [`2sZaQ9…Uj5F`](https://solscan.io/tx/2sZaQ9HDoVwGbUCMY1m7fke2qceaMVfx7VEZgB3QuqY1nXAVF73LmxepGnXAeZXBVdnGxPXphFS11qD7hX8rUj5F?cluster=devnet)
+3. [`3kfKM9…QKMe`](https://solscan.io/tx/3kfKM97qKNysmvkeMmkoDqmap6SfvjUUAUKHMbvA33Am65Zy4HgCAtiUgnAKc8oCwQ4ByyrkwMi8XQDikLSPQKMe?cluster=devnet)
+4. [`3uP7D6…bcdy`](https://solscan.io/tx/3uP7D6oR9mzxWpEmGUY5TVmq77XVwcV6TAbJorHAFC55jqNTBazEtredZNCVppSQbTN2qLiSmsPCa89khXm8bcdy?cluster=devnet)
+5. [`5KkeRs…JLrD`](https://solscan.io/tx/5KkeRsVk2Nj2a68Ny4F5Y67HrNHbqyhx69XfBMSLyp4tcbE8RBmNEhMYZvd61bmHdGYGNqc3wPXRXbNSE8srJLrD?cluster=devnet)
+6. [`5hRtm8…iHQs`](https://solscan.io/tx/5hRtm8rJhXQBAs1CV5FdDFGdkWmd1vaFRScsW5hpaD6MSavJnhxJHjddZeotFNjFtLN8iBeWtzSWSbMKUxjxiHQs?cluster=devnet)
+7. [`sBub97…nLhc`](https://solscan.io/tx/sBub97yimfYFhdTMoSrmuotgGg3UM21NFEyMs3roFULi9jUTzeioJ7jFP8Qfm4EbZT4jWfKoQpMsEBWoaghnLhc?cluster=devnet)
+
 The memo program only carries the receipt reference. No funds moved, and a BLOCK or WARN receipt gets HTTP 403 from `/v1/devnet/prepare`.
 
 ### An external agent acting on its own
@@ -246,6 +256,19 @@ npm start         # Gateprint at http://127.0.0.1:4202 (live mode by default)
 ---
 
 ## Screenshots
+
+Current Gateprint interface, captured from https://mint-sentinel.vercel.app on Dec 14, 2026 (about 20:28 GMT) with live data:
+
+| Shot | What it shows |
+|---|---|
+| [`gateprint-01-landing.png`](docs/screenshots/gateprint-01-landing.png) | Landing and workbench in live mode |
+| [`gateprint-02-receipt.png`](docs/screenshots/gateprint-02-receipt.png) | BONK under the **strict** preset: BLOCK because the largest observed pool reserve is below the strict floor, with every figure's source and "Data by CoinGecko API" |
+| [`gateprint-03-agent-walkthrough.png`](docs/screenshots/gateprint-03-agent-walkthrough.png) | In-app agent walkthrough over the hosted MCP: ALLOW, tampered-quote BLOCK, signed receipt, execution gate |
+
+![Gateprint receipt](docs/screenshots/gateprint-02-receipt.png)
+![Gateprint agent walkthrough](docs/screenshots/gateprint-03-agent-walkthrough.png)
+
+Earlier captures:
 
 The numbered captures below are historical reference from the earlier MintSentinel release, not current Gateprint or live-verification evidence. See [the design and QA notes](docs/gateprint-design.md) for this review candidate.
 
