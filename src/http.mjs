@@ -69,6 +69,7 @@ export function createHttp(service = fromEnv(), { devnet, rateLimit } = {}) {
   const limited = (send, cost) => {
     const r = limiter(clientOf(send.req), cost);
     const h = { 'RateLimit-Limit': String(r.limit), 'RateLimit-Remaining': String(r.remaining), 'RateLimit-Reset': String(r.resetSeconds) };
+    for (const [k, v] of Object.entries(h)) send.res.setHeader(k, v);
     if (r.ok) return false;
     send(429, { error: 'Rate limit: ' + r.limit + ' checks per minute per client. Retry in ' + r.resetSeconds + ' s.' }, 'application/json; charset=utf-8', { ...h, 'Retry-After': String(r.resetSeconds) });
     return true;
@@ -81,7 +82,7 @@ export function createHttp(service = fromEnv(), { devnet, rateLimit } = {}) {
       res.writeHead(status, { ...headers, ...(isMcp ? mcpCors : {}), 'Content-Type': type, ...extra });
       res.end(type.startsWith('application/json') ? JSON.stringify(data) : data);
     }
-    send.req = req;
+    send.req = req; send.res = res;
     const authority = (req.headers.host ?? '').toLowerCase();
     const local = /^(127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(authority);
     const hosted = !local && publicHosts().has(authority);
