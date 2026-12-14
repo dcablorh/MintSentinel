@@ -86,6 +86,7 @@ The Jupiter route check (`lite-api.jup.ag/swap/v1/quote`) is in [`src/jupiter.mj
 | External agent | [Run log](docs/agent-run-2026-12-14.md): 2 ALLOWs executed, 1 tampered quote refused |
 | Rate limit | Unit-tested (429 + `Retry-After` after the limit); `RateLimit-Limit/Remaining/Reset` headers checked on the live MCP |
 | Screenshots | [Landing](docs/screenshots/gateprint-01-landing.png) · [Strict BLOCK receipt](docs/screenshots/gateprint-02-receipt.png) · [Agent walkthrough](docs/screenshots/gateprint-03-agent-walkthrough.png) |
+| Secret scan (14 Dec 2026) | Full git history (all 19 commits at scan time) and tracked files searched for the live CoinGecko key and Vercel token values, common key patterns (CG-, gh*_, AKIA, PEM, sk-) and 64-byte keypair arrays: 0 matches |
 
 ## Built since December 1
 
