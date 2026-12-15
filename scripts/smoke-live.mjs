@@ -96,9 +96,11 @@ if (!key) {
   report.notes.push('COINGECKO_API_KEY is present. Running allowlist checks; recording observed decisions only.');
   const usdc = LIVE_ALLOWLIST.find(x => x.symbol === 'USDC');
   const bonk = LIVE_ALLOWLIST.find(x => x.symbol === 'BONK');
+  const jup = LIVE_ALLOWLIST.find(x => x.symbol === 'JUP');
   await runCase('usdc-strict-expect-block-or-incomplete', { mint: usdc.mint, policy: 'strict' });
   await runCase('usdc-normal-expect-warn-or-incomplete', { mint: usdc.mint, policy: 'normal' });
-  await runCase('bonk-normal-expect-allow-or-incomplete', { mint: bonk.mint, policy: 'normal' });
+  await runCase('jup-normal-expect-allow-or-incomplete', { mint: jup.mint, policy: 'normal' });
+  await runCase('bonk-normal-live-data-sensitive-allow-or-block', { mint: bonk.mint, policy: 'normal' });
   for (const [verdict, label] of Object.entries(report.verdictCoverage)) {
     if (!label) {
       report.notes.push(

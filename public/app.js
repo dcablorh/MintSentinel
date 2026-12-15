@@ -294,7 +294,8 @@ async function agentDemo() {
     show(swap);
     steps[5].done('Receipt ' + swap.id.slice(0,8) + '… is an HMAC-signed token. ' + (live ? 'Figures cite the available providers. Data by CoinGecko API.' : 'The evidence is synthetic; no live market lookup ran.'));
     i = 6;
-    steps[6].done(swap.decision === 'allow' ? 'UNLOCKED: an ALLOW receipt opens the optional Devnet signing proof in the receipt panel.' : 'LOCKED: ' + swap.decision.toUpperCase() + ' keeps signing disabled. The agent must not execute.', swap.decision === 'allow' ? 'allow' : 'block');
+    steps[6].done((swap.decision === 'allow' ? 'UNLOCKED: an ALLOW receipt opens the optional Devnet signing proof in the receipt panel.' : 'LOCKED: ' + swap.decision.toUpperCase() + ' keeps signing disabled. The agent must not execute.')
+      + (live && swap.decision !== 'allow' ? ' This verdict comes from live data right now (see the reasons above). For an ALLOW path, pick JUP; USDC shows WARN from its active authorities.' : ''), swap.decision === 'allow' ? 'allow' : 'block');
   } catch (error) {
     steps[i].fail(error && error.message ? error.message : 'Step failed. Do not proceed.');
     for (const s of steps.slice(i + 1)) s.fail('Not run: an earlier step failed (fail closed).');
@@ -380,6 +381,12 @@ try {
     }
     $('live-mints').hidden = false;
     $('agent-token-field').hidden = !$('agent-token').options.length;
+    const hintFor = () => {
+      const t = liveTokens.find(({ mint }) => mint === $('agent-token').value);
+      $('agent-token-hint').textContent = (t && t.hint ? t.hint + ' ' : '') + 'Verdicts depend on live CoinGecko and Solana data at the moment you run it, so they can differ from the demo video.';
+    };
+    $('agent-token').addEventListener('change', hintFor);
+    hintFor();
   }
   const examples = config.fixture;
   if (examples) {

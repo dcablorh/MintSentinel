@@ -10,7 +10,9 @@ A wallet approval is a poor place to discover that a swap quote was wrong or tha
 
 ## Try it
 
-1. Open the app and choose **Run agent walkthrough**. Watch it compare a proposed SOL-to-BONK swap with independent market and route data.
+1. Open the app and choose **Run agent walkthrough**. Watch it compare a proposed SOL-to-JUP swap with independent market and route data. JUP is the default because it returned **allow** in live checks on 15 Dec 2026. Pick **USDC** to see **warn** (active mint and freeze authority), or switch the workbench to **strict** to see **block**.
+
+   Verdicts are recomputed from live CoinGecko and Solana data on every call, so they can differ from the demo video. The video uses BONK and shows allow. On 15 Dec BONK returned **block** (`thin_pool`) for a while, because the largest pool reserve CoinGecko reported was under the $50k normal-policy floor, and **allow** again later that day. A block there is the gate failing closed on live data, not a bug.
 2. Open a receipt. It shows the selected policy, the reasons for the decision, and where each number came from.
 3. For an integration, point an MCP client at `https://mint-sentinel.vercel.app/mcp`. The read-only tools are `check_token`, `gate_swap`, and `get_receipt`.
 
@@ -63,7 +65,8 @@ The hosted MCP accepts JSON-RPC over HTTP POST. For local stdio use `npm run mcp
 ## Limitations
 
 - An ALLOW means the evidence fell inside the selected policy. It is not a safety guarantee or permission to move funds.
-- Rate limits and the evidence cache are per serverless instance, with no shared store.
+- Rate limits (60 checks per minute per client by default, `RATE_LIMIT_PER_MIN`) and the evidence cache are per serverless instance, with no shared store. A client spread across several warm instances can exceed the nominal limit. The 429 message says so too.
+- Example verdicts (JUP allow, USDC warn, BONK in the video) reflect live data on the day they were checked, not fixed outcomes.
 - The Devnet proof anchors a receipt reference with SPL Memo; it does not execute the swap.
 - Tokens CoinGecko cannot price, or with conflicting authority data, are blocked or marked unavailable rather than estimated.
 

@@ -71,7 +71,7 @@ export function createHttp(service = fromEnv(), { devnet, rateLimit } = {}) {
     const h = { 'RateLimit-Limit': String(r.limit), 'RateLimit-Remaining': String(r.remaining), 'RateLimit-Reset': String(r.resetSeconds) };
     for (const [k, v] of Object.entries(h)) send.res.setHeader(k, v);
     if (r.ok) return false;
-    send(429, { error: 'Rate limit: ' + r.limit + ' checks per minute per client. Retry in ' + r.resetSeconds + ' s.' }, 'application/json; charset=utf-8', { ...h, 'Retry-After': String(r.resetSeconds) });
+    send(429, { error: 'Rate limit: ' + r.limit + ' checks per minute per client on this server instance (limits are not shared across instances). Retry in ' + r.resetSeconds + ' s.' }, 'application/json; charset=utf-8', { ...h, 'Retry-After': String(r.resetSeconds) });
     return true;
   };
   const proof = devnet ?? createDevnet({ verifyReceipt: token => service.verifyReceipt(token) });

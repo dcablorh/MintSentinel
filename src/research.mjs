@@ -23,10 +23,16 @@ export const FIXTURE = Object.freeze({
 /** Verified Solana mints for live demos. Hints are expectations, not fabricated verdicts. */
 export const LIVE_ALLOWLIST = Object.freeze([
   Object.freeze({
+    mint: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN',
+    symbol: 'JUP',
+    role: 'allow-example',
+    hint: 'Default walkthrough token. Revoked mint/freeze authority, deep pools and a spread-out holder base, so it returned allow under normal in live checks on 15 Dec 2026. Verdicts are recomputed from live CoinGecko and Solana data on every call, so this is an expectation, not a promise.'
+  }),
+  Object.freeze({
     mint: 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263',
     symbol: 'BONK',
-    role: 'allow-candidate',
-    hint: 'Revoked mint/freeze on RPC+Token Info. Expect allow under normal when CoinGecko holders, pools, and fresh price all return; strict may warn/block on liquidity floor.'
+    role: 'live-data-sensitive',
+    hint: 'The token in the demo video, recorded as allow. Its largest observed CoinGecko pool reserve moves with live data: on 15 Dec 2026 it returned block (thin_pool) for a while and allow later the same day. If the reserve CoinGecko reports is under the policy floor, Gateprint blocks instead of guessing.'
   }),
   Object.freeze({
     mint: 'So11111111111111111111111111111111111111112',
@@ -46,7 +52,6 @@ export const LIVE_ALLOWLIST = Object.freeze([
     role: 'warn-candidate',
     hint: 'Stablecoin with issuer authorities; treat like USDC for authority-driven warn/block once live evidence is complete.'
   }),
-  Object.freeze({ mint: 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN', symbol: 'JUP' }),
   Object.freeze({ mint: 'J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn', symbol: 'JitoSOL' }),
   Object.freeze({ mint: '2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo', symbol: 'PYUSD' }),
 ]);
