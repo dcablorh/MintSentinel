@@ -1,0 +1,26 @@
+{
+  "pools": [
+    {
+      "symbol": "gJUP",
+      "mainnetSymbol": "JUP",
+      "mainnetMint": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+      "devnetMint": "GZAsT8CUiYMbH5vpmyrKmXtm8TKxm2hRpR4svPksTEbF",
+      "decimals": 6,
+      "swap": "88mfsRLGgZaUnpDqog3fHjJrdSnXigbJ2iMzX6BfDT53",
+      "authority": "3pQtNGxeLiH4GqAMnpqNW1vadcB2CVo5X1BSGaQ5Sro7",
+      "poolMint": "5imiyMwD9xR3JQwYUV2giFzP33i82m7PfKWhYh1NmDKs",
+      "vaultSol": "52JK8KwbFQibR6cmk1HWasqfnnWgMTTZav51XwxBSFAm",
+      "vaultToken": "BKwSTDC5dsHAuC62YNKtB1q87rKJGkhUaWh3UXq4GcmT",
+      "feeAccount": "3XprX3S2MpET6TFBtxUvJssB1Pq8j1hLQQSPm1XNM1zJ",
+      "feeNum": "30",
+      "feeDen": "10000",
+      "seeded": {
+        "lamports": "300000000",
+        "tokens": "90498732",
+        "solUsd": 56.22,
+        "tokenUsd": 0.185561,
+        "source": "CoinGecko API simple/price at setup"
+      }
+    }
+  ]
+}

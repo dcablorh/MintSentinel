@@ -94,10 +94,12 @@
               <p id="export-status" role="status" class="export-status"></p>
             </div>
             <details class="exec-gate" id="exec-gate" data-state="locked">
-              <summary>Optional Solana Devnet proof <span class="gate-badge" id="gate-badge">Locked</span></summary>
+              <summary>Solana Devnet execution <span class="gate-badge" id="gate-badge">Locked</span></summary>
               <p id="gate-status" class="muted">Only an ALLOW decision unlocks the Devnet proof. WARN and BLOCK keep it locked.</p>
               <p class="muted">Example already on Devnet: an ALLOW receipt memo signed by a test wallet, <a href="https://solscan.io/tx/2c3aCBrCkcg2ZFrVpBWVmQbmokpzrgdvAoiJ18AePjrmPMaD7S3XmokYPH147wsjyj3Q9iomHhtPjuFexZgypp8Y?cluster=devnet" target="_blank" rel="noreferrer">view the transaction on Solscan</a>.</p>
-              <div class="row"><button id="wallet-sign" class="primary" type="button" disabled>Connect Solana wallet &amp; sign Devnet proof</button></div>
+              <div class="row"><button id="swap-exec" class="primary" type="button" disabled>Execute the gated swap on Devnet</button><button id="wallet-sign" class="secondary" type="button" disabled>Only anchor the receipt (memo)</button></div>
+              <p class="muted hint">An ALLOW for a SOL swap into a mirrored token (JUP, BONK) unlocks one real swap on Devnet: wrap a small amount of Devnet SOL, swap it in the Gateprint pool, unwrap, and write the receipt into the same transaction. Jupiter has no Devnet, so the mainnet verdict is what gates it. Mainnet funds are never touched.</p>
+              <p id="swap-status" role="status" class="export-status"></p>
               <p id="wallet-status" role="status" class="export-status"></p>
             </details>
           </div>

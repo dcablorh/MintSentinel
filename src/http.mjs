@@ -6,6 +6,9 @@ import { FIXTURE, LIVE_ALLOWLIST, DEFAULT_COINGECKO_BASE_URL } from './research.
 import { fromEnv } from './service.mjs';
 import { createMcpHandler, SERVER_INFO, TOOLS } from './mcp-core.mjs';
 import { createDevnet, GateLockedError } from './devnet.mjs';
+import { createDevnetSwap } from './devnet-swap.mjs';
+import { createClaimer, createSharedRateLimiter, redisFromEnv } from './shared-store.mjs';
+import { readFileSync } from 'node:fs';
 import { RECEIPT_TOKEN_PATTERN } from './receipt-token.mjs';
 
 const files = new Map([
@@ -53,28 +56,37 @@ function publicHosts() {
 /** Per-client fixed-window limiter for the calls that spend upstream quota (best effort per serverless instance). */
 export function createRateLimiter({ limit = Number(process.env.RATE_LIMIT_PER_MIN) || 60, windowMs = 60_000, now = Date.now } = {}) {
   const hits = new Map();
-  return function take(client, cost = 1) {
+  const take = function take(client, cost = 1) {
     const t = now();
     let w = hits.get(client);
     if (!w || w.reset <= t) { w = { count: 0, reset: t + windowMs }; hits.delete(client); if (hits.size >= 5000) hits.delete(hits.keys().next().value); hits.set(client, w); }
     w.count += cost;
     return { ok: w.count <= limit, limit, remaining: Math.max(0, limit - w.count), resetSeconds: Math.max(1, Math.ceil((w.reset - t) / 1000)) };
   };
+  take.limit = limit;
+  return take;
 }
 const clientOf = req => String(req.headers['x-real-ip'] ?? req.headers['x-forwarded-for'] ?? req.socket?.remoteAddress ?? 'local').split(',')[0].trim();
 
-export function createHttp(service = fromEnv(), { devnet, rateLimit } = {}) {
+const loadPools = () => {
+  try { return JSON.parse(readFileSync(new URL('./devnet-pools.json', import.meta.url), 'utf8')).pools ?? []; } catch { return []; }
+};
+
+export function createHttp(service = fromEnv(), { devnet, devnetSwap, rateLimit, redis = redisFromEnv() } = {}) {
   const mcp = createMcpHandler(service);
   const limiter = createRateLimiter(rateLimit);
-  const limited = (send, cost) => {
-    const r = limiter(clientOf(send.req), cost);
-    const h = { 'RateLimit-Limit': String(r.limit), 'RateLimit-Remaining': String(r.remaining), 'RateLimit-Reset': String(r.resetSeconds) };
+  const take = redis ? createSharedRateLimiter({ redis, local: limiter, limit: limiter.limit }) : async (client, cost) => ({ ...limiter(client, cost), scope: 'instance' });
+  const limited = async (send, cost) => {
+    const r = await take(clientOf(send.req), cost);
+    const h = { 'RateLimit-Limit': String(r.limit), 'RateLimit-Remaining': String(r.remaining), 'RateLimit-Reset': String(r.resetSeconds), 'X-RateLimit-Scope': r.scope };
     for (const [k, v] of Object.entries(h)) send.res.setHeader(k, v);
     if (r.ok) return false;
-    send(429, { error: 'Rate limit: ' + r.limit + ' checks per minute per client on this server instance (limits are not shared across instances). Retry in ' + r.resetSeconds + ' s.' }, 'application/json; charset=utf-8', { ...h, 'Retry-After': String(r.resetSeconds) });
+    const where = r.scope === 'shared' ? 'across all server instances' : 'on this server instance (the shared store is not reachable, so this limit is per instance)';
+    send(429, { error: 'Rate limit: ' + r.limit + ' checks per minute per client ' + where + '. Retry in ' + r.resetSeconds + ' s.' }, 'application/json; charset=utf-8', { ...h, 'Retry-After': String(r.resetSeconds) });
     return true;
   };
   const proof = devnet ?? createDevnet({ verifyReceipt: token => service.verifyReceipt(token) });
+  const swapVenue = devnetSwap ?? createDevnetSwap({ allowed: proof.allowed, pools: loadPools(), claim: redis ? createClaimer({ redis }) : null });
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
     const isMcp = url.pathname === '/mcp';
@@ -112,7 +124,7 @@ export function createHttp(service = fromEnv(), { devnet, rateLimit } = {}) {
         const batch = Array.isArray(body.data);
         if (batch && (body.data.length === 0 || body.data.length > 10)) return send(400, { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Batch must hold 1-10 messages.' } });
         const toolCalls = (batch ? body.data : [body.data]).filter(m => m && m.method === 'tools/call').length;
-        if (toolCalls && limited(send, toolCalls)) return;
+        if (toolCalls && await limited(send, toolCalls)) return;
         const results = (await Promise.all((batch ? body.data : [body.data]).map(m => mcp(m)))).filter(Boolean);
         if (!results.length) return send(202, '', 'text/plain; charset=utf-8');
         return send(200, batch ? results : results[0]);
@@ -149,8 +161,22 @@ export function createHttp(service = fromEnv(), { devnet, rateLimit } = {}) {
         const body = await jsonBody(8192);
         if (body.error) return send(body.status, { error: body.error });
         if (!body.data || typeof body.data !== 'object' || Array.isArray(body.data)) return send(400, { error: 'Send a valid JSON object (max 8 KiB).' });
-        if (limited(send, 1)) return;
+        if (await limited(send, 1)) return;
         return send(200, await service.call(routes.get(url.pathname), body.data));
+      }
+      if (req.method === 'GET' && url.pathname === '/v1/devnet/venues') {
+        try { return send(200, { cluster: 'devnet', venues: await swapVenue.venues() }); } catch { return send(502, { error: 'Devnet RPC unavailable.' }); }
+      }
+      if (req.method === 'POST' && (url.pathname === '/v1/devnet/swap/prepare' || url.pathname === '/v1/devnet/swap/submit')) {
+        const body = await jsonBody(32_768);
+        if (body.error) return send(body.status, { error: body.error });
+        if (await limited(send, 1)) return;
+        try {
+          return send(200, url.pathname.endsWith('/prepare') ? await swapVenue.prepare(body.data ?? {}) : await swapVenue.submit(body.data ?? {}));
+        } catch (err) {
+          if (err instanceof GateLockedError) return send(403, { error: err.message, locked: true });
+          return send(err?.rpc ? 502 : 400, { error: String(err?.message ?? 'Devnet swap failed.').slice(0, 300) });
+        }
       }
       if (req.method === 'POST' && (url.pathname === '/v1/devnet/prepare' || url.pathname === '/v1/devnet/submit' || url.pathname === '/v1/devnet/verify_message')) {
         const body = await jsonBody(32_768);

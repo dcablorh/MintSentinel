@@ -129,9 +129,11 @@ function gate(result) {
   $('exec-gate').dataset.state = open ? 'unlocked' : 'locked';
   $('gate-badge').textContent = open ? 'Unlocked · allow' : 'Locked';
   $('wallet-sign').disabled = !open;
+  $('swap-exec').disabled = !(open && result.tool === 'gate_swap');
+  $('swap-status').textContent = '';
   $('wallet-status').textContent = '';
   $('gate-status').textContent = !result ? 'Only an ALLOW decision unlocks the Devnet proof. WARN and BLOCK keep it locked.'
-    : open ? 'ALLOW receipt verified. Optionally connect a Solana wallet (set to Devnet) to sign a memo that anchors this receipt on Devnet. No funds move.'
+    : open ? 'ALLOW receipt verified. ' + (result.tool === 'gate_swap' ? 'Connect a Solana wallet (set to Devnet, with a little Devnet SOL) to execute the gated swap, or just anchor the receipt in a memo.' : 'Connect a Solana wallet (set to Devnet) to sign a memo that anchors this receipt on Devnet. A swap needs a gate_swap receipt.')
     : 'Locked: this receipt is ' + result.decision.toUpperCase() + '. Only ALLOW unlocks the Devnet proof, and the server enforces the same rule.';
 }
 function show(result) {
@@ -178,6 +180,35 @@ form.addEventListener('submit',event => {
 $('retry').addEventListener('click',() => {
   submit.focus();
   if (form.reportValidity()) void run();
+});
+$('swap-exec').addEventListener('click',async () => {
+  const current = receipt;
+  if (!current || current.decision !== 'allow' || current.tool !== 'gate_swap' || $('swap-exec').disabled) return;
+  const status = msg => { if (receipt === current) $('swap-status').textContent = msg; };
+  $('swap-exec').disabled = true;
+  try {
+    status('Looking for a Solana wallet…');
+    const wallet = await connectWallet();
+    if (!wallet) { status('No Solana wallet found in this browser. Install Phantom or Solflare, switch it to Devnet, then reload.'); return; }
+    if (!wallet.signTransaction) { status(wallet.name + ' cannot sign transactions here. Use a wallet with transaction signing, or anchor the receipt with a memo.'); return; }
+    status('Connected ' + wallet.name + ' · ' + wallet.address.slice(0,4) + '…' + wallet.address.slice(-4) + '. Building the gated swap…');
+    const prepared = await post('./v1/devnet/swap/prepare',{ receiptToken: current.receiptToken, payer: wallet.address });
+    const s = prepared.swap;
+    status('Approve in ' + wallet.name + ': swap ' + nf.format(Number(s.amountInLamports) / 1e9) + ' Devnet SOL for about ' + nf.format(Number(s.expectedOut) / 10 ** s.outDecimals) + ' ' + s.pair.split(' ')[2] + '.');
+    const signedTx = await wallet.signTransaction(fromBase64(prepared.transaction));
+    status('Sending the signed swap to Devnet…');
+    const sent = await post('./v1/devnet/swap/submit',{ receiptToken: current.receiptToken, payer: wallet.address, signedTransaction: toBase64(signedTx), minimumOut: s.minimumOut });
+    if (receipt !== current) return;
+    if (sent.broadcast && !sent.failed) {
+      const link = el('a','View the swap on Solana Explorer (Devnet)');
+      link.href = sent.explorer; link.target = '_blank'; link.rel = 'noopener';
+      $('swap-status').replaceChildren('Swap ' + sent.confirmationStatus + ' on Devnet: ' + sent.signature.slice(0,10) + '… ', link);
+    } else status('The swap was verified but Devnet did not complete it: ' + String(sent.error || 'transaction failed').replace(/\.?$/, '.') + ' Check the wallet has Devnet SOL (faucet.solana.com) and retry.');
+  } catch (error) {
+    status('Swap not completed: ' + (error && error.message ? error.message : 'wallet request was cancelled.'));
+  } finally {
+    if (receipt === current) $('swap-exec').disabled = false;
+  }
 });
 $('wallet-sign').addEventListener('click',async () => {
   const current = receipt;
