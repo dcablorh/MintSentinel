@@ -19,6 +19,8 @@
 
 Gateprint checks a proposed Solana swap **before an AI agent asks someone to sign it**. It checks the token, fetches an independent route and price, and returns **Allow**, **Warn** or **Block** with an HMAC-signed receipt that shows the evidence behind the decision. An Allow receipt is what unlocks a real swap on Solana Devnet.
 
+Gateprint is the product name. The repository and the Vercel project keep the original `MintSentinel` slug.
+
 Submitted to the Superteam Earn **Long Tail** hackathon (Superteam x CoinGecko). Data by CoinGecko API.
 
 ## Why it matters
@@ -70,7 +72,7 @@ Captured from the live deployment with live CoinGecko, Jupiter and Solana RPC da
 
 1. Open the app and choose **Run agent walkthrough**. Watch it compare a proposed SOL-to-JUP swap with independent market and route data. JUP is the default because it returned **allow** in live checks on 15 Dec 2026. Pick **USDC** to see **warn** (active mint and freeze authority), or switch the workbench to **strict** to see **block**.
 
-   Verdicts are recomputed from live CoinGecko and Solana data on every call, so they can differ from the demo video. The video uses BONK and shows allow. On 15 Dec BONK returned **block** (`thin_pool`) for a while, because the largest pool reserve CoinGecko reported was under the $50k normal-policy floor, and **allow** again later that day. A block there is the gate failing closed on live data, not a bug.
+   Verdicts are recomputed from live CoinGecko and Solana data on every call, so they can differ from the demo video. The v2 demo video uses JUP: allow under the normal policy and block under strict. As an example of live drift, on 15 Dec BONK returned **block** (`thin_pool`) for a while, because the largest pool reserve CoinGecko reported was under the $50k normal-policy floor, and **allow** again later that day. A block there is the gate failing closed on live data, not a bug.
 2. Open a receipt. It shows the selected policy, the reasons for the decision, and where each number came from.
 3. After an Allow on a SOL-to-JUP swap, open **Solana Devnet execution** in the receipt panel and run **Execute the gated swap on Devnet** with any Solana wallet set to Devnet (it needs a little Devnet SOL). Scripted version: `scripts/devnet-swap-e2e.mjs`.
 4. For an integration, point an MCP client at `https://mint-sentinel.vercel.app/mcp`. The read-only tools are `check_token`, `gate_swap`, and `get_receipt`.
@@ -102,6 +104,8 @@ Five finalized Devnet swaps (agent wallet `ByEFdW…p9Dd`, pool `88mfsR…DT53`)
 4. [`2HDCA6…43rB`](https://solscan.io/tx/2HDCA6Qn11smN6rGzzuLZgKWKGAHrriPYLMvSJpV2DDXzkXSLeWHT7ZLRLGirfzXcrNt1dRbNuRCPF99nFFf43rB?cluster=devnet)
 5. [`3rngFu…VZSf`](https://solscan.io/tx/3rngFuZbzbM3jiawZWTzyqXs1iFWG7P5wSf8ubgHuSrkKZUqusxdPSBgBtJTWbsFxy54Cg5jmpTkhRBFZ1UgVZSf?cluster=devnet)
 
+The swap recorded in the v2 demo video, [`3kx4di…pGB4f`](https://solscan.io/tx/3kx4dibsnEZweHAZK5DmKDLJej4erhAFEUnW6yNJwBshBCa3MjCutod44gaw3bXPXYCZ8hrS2E3KkbCEJgbpGB4f?cluster=devnet), is a further finalized Devnet swap from the same deployment.
+
 ### Receipt anchor (memo only)
 
 The earlier test flow also anchored seven Allowed receipt references in finalized Solana Devnet memos. It stays available as the "Only anchor the receipt" option. Those seven:
@@ -132,7 +136,7 @@ The Jupiter route check (`lite-api.jup.ag/swap/v1/quote`) is in [`src/jupiter.mj
 
 - An ALLOW means the evidence fell inside the selected policy. It is not a safety guarantee or permission to move funds.
 - Rate limits (60 checks per minute per client by default, `RATE_LIMIT_PER_MIN`) are counted in a shared Upstash Redis store (`KV_REST_API_URL` and `KV_REST_API_TOKEN`, or `UPSTASH_REDIS_REST_*`). If the store is unreachable the limiter degrades to a per-instance count and reports `X-RateLimit-Scope: instance`, so a client spread across warm instances could then exceed the nominal limit. The limit is per client address, not per user. The evidence cache is per instance.
-- Example verdicts (JUP allow, USDC warn, BONK in the video) reflect live data on the day they were checked, not fixed outcomes.
+- Example verdicts (JUP allow, USDC warn, the BONK block described above) reflect live data on the day they were checked, not fixed outcomes.
 - The Devnet swap is real but runs against a small Gateprint-seeded pool with a Devnet mirror token (JUP only), not Jupiter, because Jupiter has no Devnet. Input is capped at 0.01 Devnet SOL. Devnet is the demo network.
 - Tokens CoinGecko cannot price, or with conflicting authority data, are blocked or marked unavailable rather than estimated.
 

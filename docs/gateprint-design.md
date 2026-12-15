@@ -13,5 +13,4 @@ cobalt. The photo is decoration; it does not depict an actual swap or endorsemen
   existing Devnet proof is under a disclosure and stays locked unless it is allowed.
 - **States:** idle, pending, validation, unavailable and retry retain the source distinction.
   Reduced motion disables entrance and loading animations. Live labels only apply to live results.
-- **QA scope:** local synthetic HTTP/API/MCP data only. Paid providers, real wallet
-  interactions, and a hosted deployment were not part of this review.
+- **QA scope of this design review:** local synthetic HTTP/API/MCP data only. Live behaviour is documented in the README evidence section and the Devnet run logs.
