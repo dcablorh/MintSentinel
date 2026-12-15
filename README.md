@@ -1,12 +1,70 @@
+<div align="center">
+
 # Gateprint
 
-Gateprint checks a proposed Solana swap **before an AI agent asks someone to sign it**. It checks the token, fetches an independent route and price, and returns **Allow**, **Warn**, or **Block** with a signed receipt that shows the evidence behind the decision.
+**A policy gate for Solana AI agents: check the swap before anyone signs it.**
 
-[Open the app](https://mint-sentinel.vercel.app/) · [AI Agents track](https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data/) · Data by CoinGecko API
+[![live demo: mint-sentinel.vercel.app](https://img.shields.io/badge/live%20demo-mint--sentinel.vercel.app-2ea44f?style=flat-square)](https://mint-sentinel.vercel.app/)
+[![demo video: YouTube](https://img.shields.io/badge/demo%20video-YouTube-d73a49?style=flat-square)](https://youtu.be/I9qVms7xIc0)
+[![track: AI Agents](https://img.shields.io/badge/track-AI%20Agents-5a4fcf?style=flat-square)](https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data/)
+[![tests: 34 passing](https://img.shields.io/badge/tests-34%20passing-brightgreen?style=flat-square)](#evidence)
+[![network: Solana Devnet](https://img.shields.io/badge/network-Solana%20Devnet-9945ff?style=flat-square)](#devnet-proof)
+[![data by: CoinGecko API](https://img.shields.io/badge/data%20by-CoinGecko%20API-8cc351?style=flat-square)](https://www.coingecko.com/en/api)
+
+<a href="https://youtu.be/I9qVms7xIc0"><img src="https://img.youtube.com/vi/I9qVms7xIc0/hqdefault.jpg" alt="Watch the Gateprint demo video" width="480"></a>
+
+[**Live demo**](https://mint-sentinel.vercel.app/) · [**Watch the demo video**](https://youtu.be/I9qVms7xIc0) · [**AI Agents track**](https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data/)
+
+</div>
+
+Gateprint checks a proposed Solana swap **before an AI agent asks someone to sign it**. It checks the token, fetches an independent route and price, and returns **Allow**, **Warn** or **Block** with an HMAC-signed receipt that shows the evidence behind the decision. An Allow receipt is what unlocks a real swap on Solana Devnet.
+
+Submitted to the Superteam Earn **Long Tail** hackathon (Superteam x CoinGecko). Data by CoinGecko API.
 
 ## Why it matters
 
 A wallet approval is a poor place to discover that a swap quote was wrong or that the token can still be frozen. Someone reviewing an agent's proposal needs to know where the numbers came from and which risks were checked. Gateprint gives the agent and its operator a separate check they can read before signing and verify afterward. An Allow is a policy result, not a safety guarantee or authorization to trade.
+
+## What judges can verify
+
+| Criterion | What Gateprint does | Where to look |
+|---|---|---|
+| **Usefulness** | Gives an agent and its operator a separate check they can read before signing and verify afterwards. A tampered quote is blocked under every policy, and missing, stale or conflicting evidence fails closed. Works over MCP, REST and a web workbench. | [Try it](#try-it) · hosted MCP at `/mcp` |
+| **CoinGecko API** | Five CoinGecko endpoints (token info, top holders, pools, USD price, last trades) drive the verdict. Both sides of a swap are valued from CoinGecko prices, which are dated by their last trade so stale prices fail closed. | [How CoinGecko data drives it](#how-coingecko-data-drives-it) |
+| **Solana integration** | Mint and freeze authority are cross-checked with `getAccountInfo`. An ALLOW receipt unlocks one real Devnet swap: wrap SOL, swap, unwrap and a memo naming the receipt, all in one transaction. BLOCK and WARN receipts get HTTP 403. | [Devnet proof](#devnet-proof) |
+| **Technical depth** | Stateless HMAC receipts that `get_receipt` re-verifies; the server rebuilds the swap transaction byte for byte before broadcasting; receipts expire after 10 minutes; a shared Upstash rate limiter; an external agent script that executes only on ALLOW; 34 passing tests. | [Evidence](#evidence) · [How the check works](#how-the-check-works) |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Agent["AI agent or MCP client"] -->|"check_token, gate_swap"| Gate["Gateprint server"]
+  Gate -->|"token info, holders, pools, price, trades"| CG["CoinGecko API"]
+  Gate -->|"getAccountInfo: mint and freeze authority"| RPC["Solana RPC"]
+  Gate -->|"read-only quote"| Jup["Jupiter route check"]
+  Gate -->|"signed Allow, Warn or Block receipt"| Agent
+  Agent -->|"Allow receipt only"| Exec["Devnet swap endpoint"]
+  Exec -->|"wrap SOL, swap, unwrap, memo"| Pool["Gateprint pool on SPL Token-Swap, Solana Devnet"]
+```
+
+### How the check works
+
+- **Token:** Gateprint checks liquidity, top-holder concentration, price freshness, and mint and freeze controls. It cross-checks mint fields with Solana RPC.
+- **Swap:** The server values both sides with CoinGecko and asks Jupiter for its own read-only quote for the same pair and amount. It records missing or conflicting evidence in the decision.
+- **Receipt:** The signed receipt records the policy, reasons and sources. `get_receipt` verifies it again without needing the original server instance.
+
+The hosted MCP accepts JSON-RPC over HTTP POST. For local stdio use `npm run mcp`.
+
+## Screenshots
+
+Captured from the live deployment with live CoinGecko, Jupiter and Solana RPC data.
+
+| | |
+|---|---|
+| <img src="docs/screenshots/gateprint-01-landing.png" width="420" alt="Landing page and workbench"> | <img src="docs/screenshots/gateprint-02-receipt.png" width="420" alt="Strict-policy BLOCK receipt with its evidence"> |
+| <sub>Landing page and workbench</sub> | <sub>Strict-policy BLOCK receipt with its evidence</sub> |
+| <img src="docs/screenshots/gateprint-03-agent-walkthrough.png" width="420" alt="Agent walkthrough: independent market and route data"> | <img src="docs/screenshots/gateprint-04-devnet-swap.png" width="420" alt="Gated Devnet swap result"> |
+| <sub>Agent walkthrough: independent market and route data</sub> | <sub>Gated Devnet swap result</sub> |
 
 ## Try it
 
@@ -17,7 +75,7 @@ A wallet approval is a poor place to discover that a swap quote was wrong or tha
 3. After an Allow on a SOL-to-JUP swap, open **Solana Devnet execution** in the receipt panel and run **Execute the gated swap on Devnet** with any Solana wallet set to Devnet (it needs a little Devnet SOL). Scripted version: `scripts/devnet-swap-e2e.mjs`.
 4. For an integration, point an MCP client at `https://mint-sentinel.vercel.app/mcp`. The read-only tools are `check_token`, `gate_swap`, and `get_receipt`.
 
-[Demo walkthrough](docs/demo.md) · [Strict-policy receipt](docs/screenshots/gateprint-02-receipt.png) · [Agent walkthrough screenshot](docs/screenshots/gateprint-03-agent-walkthrough.png) · [Devnet swap result](docs/screenshots/gateprint-04-devnet-swap.png)
+More detail: [demo walkthrough](docs/demo.md) and the [design notes](docs/gateprint-design.md).
 
 ## Evidence
 
@@ -27,7 +85,6 @@ A wallet approval is a poor place to discover that a swap quote was wrong or tha
 | Devnet | 5 finalized ALLOW-gated **swaps** (a real SPL Token-Swap trade of Devnet SOL into gJUP, receipt memo in the same transaction) plus 7 earlier ALLOW-gated memo transactions (both listed below); BLOCK/WARN receipts get HTTP 403 from the Devnet endpoints |
 | External agent | [Run log](docs/agent-run-2026-12-14.md): two Allowed receipt references anchored on Devnet; one mismatched quote refused |
 | Rate limit | Unit-tested (429 + `Retry-After` after the limit); `RateLimit-*` headers and `X-RateLimit-Scope` on every metered call. The counter lives in an Upstash Redis store (free plan, via the Vercel Marketplace), so it is shared across serverless instances; production reports `X-RateLimit-Scope: shared` and the 429 says so. Without a store it falls back to per instance and says that instead. Checked live on 15 Dec: counters fell monotonically across requests and parallel bursts got 429 + `Retry-After` |
-| Screenshots | [Landing](docs/screenshots/gateprint-01-landing.png) · [Strict BLOCK receipt](docs/screenshots/gateprint-02-receipt.png) · [Agent walkthrough](docs/screenshots/gateprint-03-agent-walkthrough.png) |
 
 ## Devnet proof
 
@@ -35,7 +92,7 @@ A wallet approval is a poor place to discover that a swap quote was wrong or tha
 
 An ALLOW `gate_swap` receipt for a SOL swap into JUP unlocks one real swap on Solana Devnet. The server accepts only a fresh (under 10 minutes), correctly signed ALLOW receipt, builds the single transaction it permits (wrap SOL, swap in the Gateprint pool, unwrap, and a memo naming the receipt), and rebuilds it byte-for-byte before broadcasting. WARN and BLOCK receipts get HTTP 403.
 
-Jupiter has no Devnet deployment, so the venue is a constant-product pool on the SPL Token-Swap program, seeded at the CoinGecko SOL/JUP price with gJUP, a Devnet mirror of JUP. The mainnet verdict is what gates it. Input is capped at 0.01 Devnet SOL. Nothing on mainnet is touched, and no mainnet funds moved. A mainnet run would need a funded wallet and Jupiter's real swap transaction behind the same gate. See [the run log](docs/devnet-swap-run-2026-12-15.md) for the command, unedited output and design notes.
+Jupiter has no Devnet deployment, so the venue is a constant-product pool on the SPL Token-Swap program, seeded at the CoinGecko SOL/JUP price with gJUP, a Devnet mirror of JUP. The verdict that gates it is computed from live CoinGecko, Jupiter and Solana data. Input is capped at 0.01 Devnet SOL, which has no value. See [the run log](docs/devnet-swap-run-2026-12-15.md) for the command, unedited output and design notes.
 
 Five finalized Devnet swaps (agent wallet `ByEFdW…p9Dd`, pool `88mfsR…DT53`):
 
@@ -71,20 +128,12 @@ CoinGecko calls are server-side in [`src/research.mjs`](src/research.mjs) (`load
 
 The Jupiter route check (`lite-api.jup.ag/swap/v1/quote`) is in [`src/jupiter.mjs`](src/jupiter.mjs).
 
-## How the check works
-
-- **Token:** Gateprint checks liquidity, top-holder concentration, price freshness, and mint and freeze controls. It cross-checks mint fields with Solana RPC.
-- **Swap:** The server values both sides with CoinGecko and asks Jupiter for its own read-only quote for the same pair and amount. It records missing or conflicting evidence in the decision.
-- **Receipt:** The signed receipt records the policy, reasons and sources. `get_receipt` verifies it again without needing the original server instance.
-
-The hosted MCP accepts JSON-RPC over HTTP POST. For local stdio use `npm run mcp`.
-
 ## Limitations
 
 - An ALLOW means the evidence fell inside the selected policy. It is not a safety guarantee or permission to move funds.
 - Rate limits (60 checks per minute per client by default, `RATE_LIMIT_PER_MIN`) are counted in a shared Upstash Redis store (`KV_REST_API_URL` and `KV_REST_API_TOKEN`, or `UPSTASH_REDIS_REST_*`). If the store is unreachable the limiter degrades to a per-instance count and reports `X-RateLimit-Scope: instance`, so a client spread across warm instances could then exceed the nominal limit. The limit is per client address, not per user. The evidence cache is per instance.
 - Example verdicts (JUP allow, USDC warn, BONK in the video) reflect live data on the day they were checked, not fixed outcomes.
-- The Devnet swap is real but runs against a small Gateprint-seeded pool with a Devnet mirror token (JUP only), not Jupiter, because Jupiter has no Devnet. Input is capped at 0.01 Devnet SOL. No mainnet swap is executed.
+- The Devnet swap is real but runs against a small Gateprint-seeded pool with a Devnet mirror token (JUP only), not Jupiter, because Jupiter has no Devnet. Input is capped at 0.01 Devnet SOL. Devnet is the demo network.
 - Tokens CoinGecko cannot price, or with conflicting authority data, are blocked or marked unavailable rather than estimated.
 
 ## Run locally
@@ -111,4 +160,9 @@ npm start         # Gateprint at http://127.0.0.1:4202 (live mode by default)
 
 `npm run smoke:live` exercises the live adapter (fail-closed without a key; records observed decisions with one).
 
-[Track specification](https://github.com/RicheySon/ideas/tree/main/tracks/02-ai-agents-firewall)
+## Team and track
+
+- **Track:** [AI Agents](https://superteam.fun/earn/listing/long-tail-ai-agents-with-coingecko-data/), Long Tail hackathon (Superteam x CoinGecko).
+- **Built by:** Godrich Armah ([RicheySon](https://github.com/RicheySon)) and [dcablorh](https://github.com/dcablorh), as the [commit history](https://github.com/dcablorh/MintSentinel/commits/main) shows.
+- **Track specification:** [github.com/RicheySon/ideas/tree/main/tracks/02-ai-agents-firewall](https://github.com/RicheySon/ideas/tree/main/tracks/02-ai-agents-firewall)
+- **Data attribution:** Data by CoinGecko API.
