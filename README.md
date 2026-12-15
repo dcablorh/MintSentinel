@@ -14,23 +14,40 @@ A wallet approval is a poor place to discover that a swap quote was wrong or tha
 
    Verdicts are recomputed from live CoinGecko and Solana data on every call, so they can differ from the demo video. The video uses BONK and shows allow. On 15 Dec BONK returned **block** (`thin_pool`) for a while, because the largest pool reserve CoinGecko reported was under the $50k normal-policy floor, and **allow** again later that day. A block there is the gate failing closed on live data, not a bug.
 2. Open a receipt. It shows the selected policy, the reasons for the decision, and where each number came from.
-3. For an integration, point an MCP client at `https://mint-sentinel.vercel.app/mcp`. The read-only tools are `check_token`, `gate_swap`, and `get_receipt`.
+3. After an Allow on a SOL-to-JUP swap, open **Solana Devnet execution** in the receipt panel and run **Execute the gated swap on Devnet** with any Solana wallet set to Devnet (it needs a little Devnet SOL). Scripted version: `scripts/devnet-swap-e2e.mjs`.
+4. For an integration, point an MCP client at `https://mint-sentinel.vercel.app/mcp`. The read-only tools are `check_token`, `gate_swap`, and `get_receipt`.
 
-[Demo walkthrough](docs/demo.md) · [Strict-policy receipt](docs/screenshots/gateprint-02-receipt.png) · [Agent walkthrough screenshot](docs/screenshots/gateprint-03-agent-walkthrough.png)
+[Demo walkthrough](docs/demo.md) · [Strict-policy receipt](docs/screenshots/gateprint-02-receipt.png) · [Agent walkthrough screenshot](docs/screenshots/gateprint-03-agent-walkthrough.png) · [Devnet swap result](docs/screenshots/gateprint-04-devnet-swap.png)
 
 ## Evidence
 
 | Item | Result |
 |---|---|
-| Tests | `npm test`: 26/26 passing (quote verification, policies, receipt signatures, MCP, rate limit, Devnet gate) |
-| Devnet | 7 finalized ALLOW-gated memo transactions (listed below); BLOCK/WARN receipts get HTTP 403 from `/v1/devnet/prepare` |
+| Tests | `npm test`: 34/34 passing (quote verification, policies, receipt signatures, MCP, rate limit, Devnet memo gate, gated swap, shared limiter) |
+| Devnet | 5 finalized ALLOW-gated **swaps** (a real SPL Token-Swap trade of Devnet SOL into gJUP, receipt memo in the same transaction) plus 7 earlier ALLOW-gated memo transactions (both listed below); BLOCK/WARN receipts get HTTP 403 from the Devnet endpoints |
 | External agent | [Run log](docs/agent-run-2026-12-14.md): two Allowed receipt references anchored on Devnet; one mismatched quote refused |
-| Rate limit | Unit-tested (429 + `Retry-After` after the limit); `RateLimit-Limit/Remaining/Reset` headers checked on the live MCP |
+| Rate limit | Unit-tested (429 + `Retry-After` after the limit); `RateLimit-*` headers and `X-RateLimit-Scope` on every metered call. The counter is shared across serverless instances when an Upstash Redis store is attached, and per instance otherwise (the response says which) |
 | Screenshots | [Landing](docs/screenshots/gateprint-01-landing.png) · [Strict BLOCK receipt](docs/screenshots/gateprint-02-receipt.png) · [Agent walkthrough](docs/screenshots/gateprint-03-agent-walkthrough.png) |
 
 ## Devnet proof
 
-The test flow anchored seven Allowed receipt references in finalized Solana Devnet memos. This demonstrates receipt verification and the memo gate. No proposed swap was executed and no mainnet funds moved.
+### Gated swap (execution)
+
+An ALLOW `gate_swap` receipt for a SOL swap into JUP unlocks one real swap on Solana Devnet. The server accepts only a fresh (under 10 minutes), correctly signed ALLOW receipt, builds the single transaction it permits (wrap SOL, swap in the Gateprint pool, unwrap, and a memo naming the receipt), and rebuilds it byte-for-byte before broadcasting. WARN and BLOCK receipts get HTTP 403.
+
+Jupiter has no Devnet deployment, so the venue is a constant-product pool on the SPL Token-Swap program, seeded at the CoinGecko SOL/JUP price with gJUP, a Devnet mirror of JUP. The mainnet verdict is what gates it. Input is capped at 0.01 Devnet SOL. Nothing on mainnet is touched, and no mainnet funds moved. A mainnet run would need a funded wallet and Jupiter's real swap transaction behind the same gate. See [the run log](docs/devnet-swap-run-2026-12-15.md) for the command, unedited output and design notes.
+
+Five finalized Devnet swaps (agent wallet `ByEFdW…p9Dd`, pool `88mfsR…DT53`):
+
+1. [`5fpbCo…bLY4`](https://solscan.io/tx/5fpbCo8cqyE6g2rNCyo6d2x4Jke5fXq2Dyb2PoMg3BgwFpbMDZSMSXwukPgF2ycPQ7fkez2Z7Nwx32ezPFRybLY4?cluster=devnet)
+2. [`4okAu9…YMks`](https://solscan.io/tx/4okAu9Ls3USvo36WWjvoeBuAVLK3K2p8cAw2y7JxtygnSVFEG5QmmpyYa6JUoeH1zDJpDYfJnVTf7apA7k5LYMks?cluster=devnet)
+3. [`2HnMAh…JaNy`](https://solscan.io/tx/2HnMAhF9rZvwoyS1xBLzDiYibvjytsZRewXu2cWm6aCPbKzGcPsCB1NdmyK4AdrAXkDHjzF51Avv81oxPpF5JaNy?cluster=devnet)
+4. [`2HDCA6…43rB`](https://solscan.io/tx/2HDCA6Qn11smN6rGzzuLZgKWKGAHrriPYLMvSJpV2DDXzkXSLeWHT7ZLRLGirfzXcrNt1dRbNuRCPF99nFFf43rB?cluster=devnet)
+5. [`3rngFu…VZSf`](https://solscan.io/tx/3rngFuZbzbM3jiawZWTzyqXs1iFWG7P5wSf8ubgHuSrkKZUqusxdPSBgBtJTWbsFxy54Cg5jmpTkhRBFZ1UgVZSf?cluster=devnet)
+
+### Receipt anchor (memo only)
+
+The earlier test flow also anchored seven Allowed receipt references in finalized Solana Devnet memos. It stays available as the "Only anchor the receipt" option. Those seven:
 
 1. [`2c3aCB…pp8Y`](https://solscan.io/tx/2c3aCBrCkcg2ZFrVpBWVmQbmokpzrgdvAoiJ18AePjrmPMaD7S3XmokYPH147wsjyj3Q9iomHhtPjuFexZgypp8Y?cluster=devnet)
 2. [`2sZaQ9…Uj5F`](https://solscan.io/tx/2sZaQ9HDoVwGbUCMY1m7fke2qceaMVfx7VEZgB3QuqY1nXAVF73LmxepGnXAeZXBVdnGxPXphFS11qD7hX8rUj5F?cluster=devnet)
@@ -65,9 +82,9 @@ The hosted MCP accepts JSON-RPC over HTTP POST. For local stdio use `npm run mcp
 ## Limitations
 
 - An ALLOW means the evidence fell inside the selected policy. It is not a safety guarantee or permission to move funds.
-- Rate limits (60 checks per minute per client by default, `RATE_LIMIT_PER_MIN`) and the evidence cache are per serverless instance, with no shared store. A client spread across several warm instances can exceed the nominal limit. The 429 message says so too.
+- Rate limits (60 checks per minute per client by default, `RATE_LIMIT_PER_MIN`) are shared across serverless instances only when an Upstash Redis store is attached (`UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`, or the `KV_REST_API_*` pair the Vercel Marketplace sets). The hosted demo does not have one attached yet, so its limit is per instance and a client spread across several warm instances can exceed it; every response says which scope applied (`X-RateLimit-Scope`) and the 429 message says so too. The evidence cache is per instance.
 - Example verdicts (JUP allow, USDC warn, BONK in the video) reflect live data on the day they were checked, not fixed outcomes.
-- The Devnet proof anchors a receipt reference with SPL Memo; it does not execute the swap.
+- The Devnet swap is real but runs against a small Gateprint-seeded pool with a Devnet mirror token (JUP only), not Jupiter, because Jupiter has no Devnet. Input is capped at 0.01 Devnet SOL. No mainnet swap is executed.
 - Tokens CoinGecko cannot price, or with conflicting authority data, are blocked or marked unavailable rather than estimated.
 
 ## Run locally
@@ -89,6 +106,7 @@ npm start         # Gateprint at http://127.0.0.1:4202 (live mode by default)
 | `COINGECKO_BASE_URL` | `https://pro-api.coingecko.com/api/v3` (allowlisted roots only) |
 | `RECEIPT_SIGNING_SECRET` | 32+ chars. Falls back to a one-way derivation of the server key, else per-process random |
 | `SOLANA_RPC_URL` | official mainnet RPC allowlist only |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Optional shared store for the rate limit and single-use receipts (`KV_REST_API_URL` / `KV_REST_API_TOKEN` also work). Without them limits are per instance |
 | `PORT` | `4202` |
 
 `npm run smoke:live` exercises the live adapter (fail-closed without a key; records observed decisions with one).

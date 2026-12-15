@@ -96,7 +96,7 @@
             <details class="exec-gate" id="exec-gate" data-state="locked">
               <summary>Solana Devnet execution <span class="gate-badge" id="gate-badge">Locked</span></summary>
               <p id="gate-status" class="muted">Only an ALLOW decision unlocks the Devnet proof. WARN and BLOCK keep it locked.</p>
-              <p class="muted">Example already on Devnet: an ALLOW receipt memo signed by a test wallet, <a href="https://solscan.io/tx/2c3aCBrCkcg2ZFrVpBWVmQbmokpzrgdvAoiJ18AePjrmPMaD7S3XmokYPH147wsjyj3Q9iomHhtPjuFexZgypp8Y?cluster=devnet" target="_blank" rel="noreferrer">view the transaction on Solscan</a>.</p>
+              <p class="muted">Example already on Devnet: an ALLOW-gated swap signed by a test wallet, <a href="https://solscan.io/tx/2HnMAhF9rZvwoyS1xBLzDiYibvjytsZRewXu2cWm6aCPbKzGcPsCB1NdmyK4AdrAXkDHjzF51Avv81oxPpF5JaNy?cluster=devnet" target="_blank" rel="noreferrer">view the transaction on Solscan</a>.</p>
               <div class="row"><button id="swap-exec" class="primary" type="button" disabled>Execute the gated swap on Devnet</button><button id="wallet-sign" class="secondary" type="button" disabled>Only anchor the receipt (memo)</button></div>
               <p class="muted hint">An ALLOW for a SOL swap into a mirrored token (JUP, BONK) unlocks one real swap on Devnet: wrap a small amount of Devnet SOL, swap it in the Gateprint pool, unwrap, and write the receipt into the same transaction. Jupiter has no Devnet, so the mainnet verdict is what gates it. Mainnet funds are never touched.</p>
               <p id="swap-status" role="status" class="export-status"></p>
@@ -107,7 +107,7 @@
       </div>
     </section>
     <section class="method" id="method" aria-labelledby="method-title"><div class="shell method-layout">
-      <div><h2 id="method-title">What a decision means</h2><p>Gateprint applies the selected policy to that check’s evidence. It doesn’t certify a token or execute a swap.</p></div>
+      <div><h2 id="method-title">What a decision means</h2><p>Gateprint applies the selected policy to that check’s evidence. It doesn’t certify a token. An Allow can unlock a small Devnet swap; it never moves mainnet funds.</p></div>
       <dl class="decision-guide">
         <div><dt>Allow</dt><dd>The evidence is within the policy you selected.</dd></div>
         <div><dt>Warn</dt><dd>Review the flagged evidence before acting.</dd></div>

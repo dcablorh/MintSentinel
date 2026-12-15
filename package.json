@@ -10,6 +10,7 @@
     "test": "node --test",
     "demo": "node scripts-demo.mjs",
     "smoke:solana": "node scripts-solana-read.mjs",
-    "smoke:live": "node scripts/smoke-live.mjs"
+    "smoke:live": "node scripts/smoke-live.mjs",
+    "e2e:devnet-swap": "node scripts/devnet-swap-e2e.mjs"
   }
 }

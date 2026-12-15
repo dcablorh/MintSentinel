@@ -325,7 +325,7 @@ async function agentDemo() {
     show(swap);
     steps[5].done('Receipt ' + swap.id.slice(0,8) + '… is an HMAC-signed token. ' + (live ? 'Figures cite the available providers. Data by CoinGecko API.' : 'The evidence is synthetic; no live market lookup ran.'));
     i = 6;
-    steps[6].done((swap.decision === 'allow' ? 'UNLOCKED: an ALLOW receipt opens the optional Devnet signing proof in the receipt panel.' : 'LOCKED: ' + swap.decision.toUpperCase() + ' keeps signing disabled. The agent must not execute.')
+    steps[6].done((swap.decision === 'allow' ? 'UNLOCKED: an ALLOW receipt opens a real, capped swap on Solana Devnet in the receipt panel.' : 'LOCKED: ' + swap.decision.toUpperCase() + ' keeps signing disabled. The agent must not execute.')
       + (live && swap.decision !== 'allow' ? ' This verdict comes from live data right now (see the reasons above). For an ALLOW path, pick JUP; USDC shows WARN from its active authorities.' : ''), swap.decision === 'allow' ? 'allow' : 'block');
   } catch (error) {
     steps[i].fail(error && error.message ? error.message : 'Step failed. Do not proceed.');
