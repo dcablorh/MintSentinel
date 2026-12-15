@@ -26,7 +26,7 @@ A wallet approval is a poor place to discover that a swap quote was wrong or tha
 | Tests | `npm test`: 34/34 passing (quote verification, policies, receipt signatures, MCP, rate limit, Devnet memo gate, gated swap, shared limiter) |
 | Devnet | 5 finalized ALLOW-gated **swaps** (a real SPL Token-Swap trade of Devnet SOL into gJUP, receipt memo in the same transaction) plus 7 earlier ALLOW-gated memo transactions (both listed below); BLOCK/WARN receipts get HTTP 403 from the Devnet endpoints |
 | External agent | [Run log](docs/agent-run-2026-12-14.md): two Allowed receipt references anchored on Devnet; one mismatched quote refused |
-| Rate limit | Unit-tested (429 + `Retry-After` after the limit); `RateLimit-*` headers and `X-RateLimit-Scope` on every metered call. The counter is shared across serverless instances when an Upstash Redis store is attached, and per instance otherwise (the response says which) |
+| Rate limit | Unit-tested (429 + `Retry-After` after the limit); `RateLimit-*` headers and `X-RateLimit-Scope` on every metered call. The counter lives in an Upstash Redis store (free plan, via the Vercel Marketplace), so it is shared across serverless instances; production reports `X-RateLimit-Scope: shared` and the 429 says so. Without a store it falls back to per instance and says that instead. Checked live on 15 Dec: counters fell monotonically across requests and parallel bursts got 429 + `Retry-After` |
 | Screenshots | [Landing](docs/screenshots/gateprint-01-landing.png) · [Strict BLOCK receipt](docs/screenshots/gateprint-02-receipt.png) · [Agent walkthrough](docs/screenshots/gateprint-03-agent-walkthrough.png) |
 
 ## Devnet proof
@@ -82,7 +82,7 @@ The hosted MCP accepts JSON-RPC over HTTP POST. For local stdio use `npm run mcp
 ## Limitations
 
 - An ALLOW means the evidence fell inside the selected policy. It is not a safety guarantee or permission to move funds.
-- Rate limits (60 checks per minute per client by default, `RATE_LIMIT_PER_MIN`) are shared across serverless instances only when an Upstash Redis store is attached (`UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`, or the `KV_REST_API_*` pair the Vercel Marketplace sets). The hosted demo does not have one attached yet, so its limit is per instance and a client spread across several warm instances can exceed it; every response says which scope applied (`X-RateLimit-Scope`) and the 429 message says so too. The evidence cache is per instance.
+- Rate limits (60 checks per minute per client by default, `RATE_LIMIT_PER_MIN`) are counted in a shared Upstash Redis store (`KV_REST_API_URL` and `KV_REST_API_TOKEN`, or `UPSTASH_REDIS_REST_*`). If the store is unreachable the limiter degrades to a per-instance count and reports `X-RateLimit-Scope: instance`, so a client spread across warm instances could then exceed the nominal limit. The limit is per client address, not per user. The evidence cache is per instance.
 - Example verdicts (JUP allow, USDC warn, BONK in the video) reflect live data on the day they were checked, not fixed outcomes.
 - The Devnet swap is real but runs against a small Gateprint-seeded pool with a Devnet mirror token (JUP only), not Jupiter, because Jupiter has no Devnet. Input is capped at 0.01 Devnet SOL. No mainnet swap is executed.
 - Tokens CoinGecko cannot price, or with conflicting authority data, are blocked or marked unavailable rather than estimated.
@@ -106,7 +106,7 @@ npm start         # Gateprint at http://127.0.0.1:4202 (live mode by default)
 | `COINGECKO_BASE_URL` | `https://pro-api.coingecko.com/api/v3` (allowlisted roots only) |
 | `RECEIPT_SIGNING_SECRET` | 32+ chars. Falls back to a one-way derivation of the server key, else per-process random |
 | `SOLANA_RPC_URL` | official mainnet RPC allowlist only |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Optional shared store for the rate limit and single-use receipts (`KV_REST_API_URL` / `KV_REST_API_TOKEN` also work). Without them limits are per instance |
+| `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Optional shared store for the rate limit and single-use swap receipts (`UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` also work; the Vercel Upstash integration sets the first pair). Without them limits are per instance |
 | `PORT` | `4202` |
 
 `npm run smoke:live` exercises the live adapter (fail-closed without a key; records observed decisions with one).
